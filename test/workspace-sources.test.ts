@@ -17,6 +17,7 @@ import type {
 } from "../src/contracts/sources.ts";
 import { openDatabase } from "../src/db/database.ts";
 import { fixturePersonaDirectory } from "../src/db/fixture-seed.ts";
+import { registryStore } from "../src/db/registry-store.ts";
 import { readPovSourceRequirements } from "../src/db/source-requirements.ts";
 import {
   createFixtureSourceAdapters,
@@ -55,6 +56,18 @@ test("fixture stages keep one grouped POV, retain replacements and use individua
   const second = await api.sync(admin, "eval_instances", "advance");
   assert.equal(second.instanceCount, 2);
   assert.deepEqual(readPovSourceRequirements(db, povId)?.missing, []);
+  const registry = registryStore(db);
+  assert.equal(registry.healthInputs(povId)?.reconciliation, "complete");
+  db.prepare(
+    "UPDATE eval_instances SET status = 'retired' WHERE external_id = ?",
+  ).run(FIXTURE_KEYS.members.moveworks);
+  assert.deepEqual(api.povSources(manager, povId).requirements.missing, [
+    "moveworks",
+  ]);
+  assert.equal(registry.healthInputs(povId)?.reconciliation, "incomplete");
+  db.prepare(
+    "UPDATE eval_instances SET status = 'provisioned' WHERE external_id = ?",
+  ).run(FIXTURE_KEYS.members.moveworks);
   const third = await api.sync(admin, "eval_instances", "advance");
   assert.equal(third.requestCount, 2);
   assert.equal(third.instanceCount, 3);

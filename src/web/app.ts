@@ -63,9 +63,17 @@ export function createApp(
   };
   app.get(["/", "/status"], sendClient);
   if (workspace) {
+    const workspacePage: RequestHandler = (request, response, next) => {
+      response.set("Cache-Control", "no-store");
+      if (!workspace.sessions.workspaceAllowed(request)) {
+        response.status(401).type("text").send("Workspace sign-in required");
+        return;
+      }
+      sendClient(request, response, next);
+    };
     app.get(
-      ["/povs", "/povs/:id", "/my-workspace", "/notifications"],
-      sendClient,
+      ["/povs", "/povs/:id", "/my-workspace", "/notifications", "/reporting"],
+      workspacePage,
     );
     app.get("/team-workspace", (request, response, next) => {
       response.set("Cache-Control", "no-store");
@@ -77,7 +85,7 @@ export function createApp(
           .send("Team workspace is not available to this persona.");
         return;
       }
-      sendClient(request, response, next);
+      workspacePage(request, response, next);
     });
     app.get(["/integrations", "/settings"], (request, response, next) => {
       response.set("Cache-Control", "no-store");
@@ -93,7 +101,7 @@ export function createApp(
           );
         return;
       }
-      sendClient(request, response, next);
+      workspacePage(request, response, next);
     });
   }
   app.use((_request, response) => {

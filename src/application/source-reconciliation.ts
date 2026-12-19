@@ -344,6 +344,11 @@ export function sourceReconciliation(
         throw new Error("discovery_identity_conflict");
       return id;
     }
+    const assignmentOrigin = row.verifiedOwner
+      ? "verified"
+      : row.ownerId || row.teamId
+        ? "synthetic"
+        : null;
     db.prepare(`
       INSERT INTO povs(id, opportunity_id, name, type, team_id, prime_se_id, assignment_origin, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -354,11 +359,7 @@ export function sourceReconciliation(
       type,
       row.teamId,
       row.ownerId,
-      row.verifiedOwner
-        ? "verified"
-        : row.ownerId || row.teamId
-          ? "synthetic"
-          : null,
+      assignmentOrigin,
       at,
       at,
     );
@@ -368,6 +369,9 @@ export function sourceReconciliation(
     audit(record.key, id, "pov_discovered", null, {
       povId: id,
       lifecycle: "planned",
+      teamId: row.teamId,
+      primeSeId: row.ownerId,
+      assignmentOrigin,
     });
     return id;
   }

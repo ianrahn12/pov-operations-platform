@@ -25,6 +25,10 @@ import {
   type PovHealthInput,
 } from "../domain/registry-health.ts";
 import { writeTransaction } from "./transactions.ts";
+import {
+  classifyReconciliation,
+  readPovSourceRequirements,
+} from "./source-requirements.ts";
 
 const registryRows = `
   SELECT p.id AS povId, o.id, a.name AS accountName, o.name AS opportunityName,
@@ -85,14 +89,7 @@ type StoredClosure = {
   teamName: string;
 };
 
-export function registryStore(
-  database: DatabaseSync,
-  options: {
-    sourceRequirements?: (
-      povId: string,
-    ) => { missing: readonly string[]; complete: boolean } | undefined;
-  } = {},
-) {
+export function registryStore(database: DatabaseSync) {
   const notificationFields = `
     SELECT id, rule_id AS ruleId, subject_kind AS subjectKind, subject_id AS subjectId,
       recipient_kind AS recipientKind, recipient_id AS recipientId, condition_signature AS conditionSignature,
@@ -385,63 +382,25 @@ export function registryStore(
     `)
         .all(id) as LabsGrantRecord[],
     sourceStatus(id: string) {
-      const pov = this.find(id);
-      if (!pov) return undefined;
-      const authority = options.sourceRequirements?.(id);
+      const requirements = readPovSourceRequirements(database, id);
+      if (!requirements) return undefined;
       const issues = database
         .prepare(`
         SELECT issue_key AS issueKey, kind FROM reconciliation_issues WHERE status = 'open' AND pov_id = ? ORDER BY issue_key
       `)
         .all(id) as { issueKey: string; kind: string }[];
-      const missing = [...(authority?.missing ?? [])];
-      if (!authority && pov.lifecycle === "active") {
-        if (pov.type === "labs") {
-          if (!this.labs(id).length) missing.push("labs");
-        } else {
-          const requests = this.environments(id);
-          const platforms = requests.length
-            ? [
-                ...new Set(
-                  requests.flatMap(
-                    ({ request }) => request.applicablePlatforms,
-                  ),
-                ),
-              ]
-            : ["servicenow", "moveworks"];
-          for (const platform of platforms) {
-            if (
-              requests.some(
-                ({ request, instances }) =>
-                  request.applicablePlatforms.includes(
-                    platform as EvalPlatform,
-                  ) &&
-                  !instances.some(
-                    (instance) =>
-                      instance.platform === platform && !instance.retiredOn,
-                  ),
-              ) ||
-              !requests.length
-            )
-              missing.push(platform);
-          }
-        }
-      }
-      const status: RegistryRow["reconciliation"] = issues.some(({ kind }) =>
-        /conflict|ambiguous/i.test(kind),
-      )
-        ? "conflict"
-        : issues.some(({ kind }) => /unmatched/i.test(kind))
-          ? "unmatched"
-          : missing.length || issues.length || authority?.complete === false
-            ? "incomplete"
-            : "complete";
       return {
-        status,
-        missing,
+        status: classifyReconciliation(requirements.complete, issues),
+        missing: requirements.missing,
         issueKeys: issues.map(({ issueKey }) => issueKey),
       };
     },
-    healthInputs(id: string): PovHealthInput | undefined {
+    healthInputs(id: string):
+      | (PovHealthInput & {
+          reconciliation: RegistryRow["reconciliation"];
+          registryComplete: boolean;
+        })
+      | undefined {
       const pov = this.find(id);
       if (!pov) return undefined;
       const source = this.sourceStatus(id);
@@ -454,6 +413,12 @@ export function registryStore(
           : null;
       return {
         ...pov,
+        reconciliation: source?.status ?? null,
+        registryComplete:
+          pov.lifecycle === "closed" ||
+          (pov.teamId !== null &&
+            (pov.lifecycle === "planned" ||
+              (pov.actualStartOn !== null && pov.primeSeId !== null))),
         sourceGap,
         sourceSignature: JSON.stringify([missing, issueKeys]),
         hasCriteria: this.criteria(id).some(

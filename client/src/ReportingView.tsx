@@ -9,6 +9,7 @@ import {
   type ReportMetricId,
   type ReportResponse,
 } from "../../src/contracts/reporting.ts";
+import { api, ApiError } from "./workspace-api.tsx";
 import "./reporting.css";
 
 const basis: Record<ReportMetric["basis"], string> = {
@@ -264,7 +265,13 @@ function Drilldown({
                       ·{" "}
                       {row.reconciliation
                         ? `Reconciliation: ${row.reconciliation}`
-                        : "Completeness not assessed"}
+                        : "Reconciliation not assessed"}{" "}
+                      ·{" "}
+                      {row.complete === null
+                        ? "Completeness not assessed"
+                        : row.complete
+                          ? "Complete"
+                          : "Incomplete"}
                     </small>
                   </li>
                 );
@@ -408,32 +415,26 @@ export function ReportingView() {
   const [state, setState] = useState<RequestState>();
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(`/api/reporting${window.location.search}`, {
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (controller.signal.aborted) return;
-        if (response.ok) {
-          const report: ReportResponse = await response.json();
-          if (!controller.signal.aborted) setState({ kind: "ready", report });
-        } else {
-          const message =
-            (
-              {
-                400: "These filters are invalid. Clear filters to start again.",
-                401: "Choose a fictional persona before opening reports.",
-                404: "This cohort is no longer available in your scope.",
-              } as Record<number, string>
-            )[response.status] ?? "Could not load reporting data.";
-          setState({ kind: "error", message });
-        }
+    void api<ReportResponse>(
+      `/reporting${window.location.search}`,
+      controller.signal,
+    )
+      .then((report) => {
+        if (!controller.signal.aborted) setState({ kind: "ready", report });
       })
-      .catch(() => {
-        if (!controller.signal.aborted)
-          setState({
-            kind: "error",
-            message: "Could not load reporting data. Try refreshing the page.",
-          });
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        const messages: Record<number, string> = {
+          400: "These filters are invalid. Clear filters to start again.",
+          401: "Choose a fictional persona before opening reports.",
+          404: "This cohort is no longer available in your scope.",
+        };
+        setState({
+          kind: "error",
+          message:
+            (error instanceof ApiError ? messages[error.status] : undefined) ??
+            "Could not load reporting data. Try refreshing the page.",
+        });
       });
     return () => controller.abort();
   }, []);

@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
 
-class ApiError extends Error {
+export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
     super(message);
@@ -37,8 +37,11 @@ export async function api<T>(
         "Completion cannot be before the actual start date.",
       acknowledgment_evidence_required:
         "Describe the acknowledgment before choosing Received.",
-      fixture_target_unavailable:
-        "The pinned fixture request could not be linked to the Lantern POV.",
+      reset_confirmation_required: "Type the exact confirmation phrase.",
+      source_operation_in_progress: "A source operation is already running.",
+      incompatible_source_target: "The selected POV is not an eligible match.",
+      source_link_unavailable: "This record cannot be linked or unlinked.",
+      source_resolution_reason_required: "Enter a reason for the decision.",
     };
     throw new ApiError(
       response.status,

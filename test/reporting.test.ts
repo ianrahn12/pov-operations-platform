@@ -61,9 +61,10 @@ async function reportingHttp(t: TestContext) {
   app.use(
     "/api",
     reportingRouter(
-      createReporting(reportingStore(db), (id) => ({
+      createReporting(reportingStore(db), () => (id) => ({
         atRisk: id === "report-active-a1",
-        reconciliation: id === "report-active-a2" ? "incomplete" : "complete",
+        reconciliation: "complete",
+        complete: id !== "report-active-a2",
       })),
       sessions.actor,
     ),
@@ -287,7 +288,14 @@ test("current allocation and snapshot dates are independent of historical entrie
   assert.equal(metric(view, "active_value").value, 20_000_000);
   assert.equal(metric(view, "at_risk").value, 1 / 3);
   assert.equal(metric(view, "complete").value, 12 / 13);
-  assert.equal(ids(await report("metric=complete")).length, 13);
+  const completeness = await report("metric=complete");
+  assert.equal(ids(completeness).length, 13);
+  const incomplete = completeness.drilldown?.rows.find(
+    ({ id }) => id === "report-active-a2",
+  );
+  assert.equal(incomplete?.kind, "pov");
+  assert.equal(incomplete.reconciliation, "complete");
+  assert.equal(incomplete.complete, false);
   assert.equal(
     metric(await report("from=&to=&geo=&country=&group=team"), "open").value,
     5,

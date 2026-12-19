@@ -9,6 +9,7 @@ import {
 } from "../../src/contracts/source-workspace.ts";
 import type { SourceSystem } from "../../src/contracts/sources.ts";
 import { type SourceDecision, sourceApi } from "./source-api.ts";
+import { useAction } from "./workspace-api.tsx";
 import "./sources.css";
 
 const stages = [
@@ -25,29 +26,6 @@ const labels = {
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : "Could not load sources.";
 
-function useSourceAction() {
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ message: string; error?: boolean }>();
-  async function run(action: () => Promise<string>) {
-    setBusy(true);
-    setNotice(undefined);
-    try {
-      setNotice({ message: await action() });
-    } catch (error) {
-      setNotice({ message: errorMessage(error), error: true });
-    } finally {
-      setBusy(false);
-    }
-  }
-  return {
-    busy,
-    run,
-    feedback: notice && (
-      <p role={notice.error ? "alert" : "status"}>{notice.message}</p>
-    ),
-  };
-}
-
 function DecisionForm({
   save,
   allowLink = false,
@@ -61,7 +39,7 @@ function DecisionForm({
   unlinkOnly?: boolean;
   candidates?: { id: string; label: string }[];
 }) {
-  const { busy, run, feedback } = useSourceAction();
+  const { busy, submit: run, notice: feedback } = useAction();
   const [disposition, setDisposition] = useState<SourceDecision["disposition"]>(
     unlinkOnly ? "unlink" : "dismiss",
   );
@@ -174,7 +152,7 @@ function IssueList({
 export function SourcesIntegrationsPage() {
   const [data, setData] = useState<IntegrationSourcesView>();
   const [error, setError] = useState<string>();
-  const { busy, run, feedback } = useSourceAction();
+  const { busy, submit: run, notice: feedback } = useAction();
   useEffect(() => {
     const controller = new AbortController();
     void sourceApi
@@ -200,7 +178,7 @@ export function SourcesIntegrationsPage() {
   }
 
   return (
-    <main className="sources-panel">
+    <div className="sources-panel">
       <p className="eyebrow">Source operations</p>
       <h1>Integrations</h1>
       {error ? (
@@ -296,7 +274,7 @@ export function SourcesIntegrationsPage() {
           </section>
         </>
       )}
-    </main>
+    </div>
   );
 }
 
@@ -306,7 +284,7 @@ export function SourceWorkspaceReset({
   onReset?: () => void;
 } = {}) {
   const [confirmation, setConfirmation] = useState("");
-  const { busy, run, feedback } = useSourceAction();
+  const { busy, submit: run, notice: feedback } = useAction();
   return (
     <section className="sources-panel">
       <h2>Reset synthetic workspace</h2>
@@ -346,19 +324,33 @@ export function SourceWorkspaceReset({
   );
 }
 
-export function PovSourcesPanel({ povId }: { povId: string }) {
+export function PovSourcesPanel({
+  povId,
+  requirementVersion,
+  onChange,
+}: {
+  povId: string;
+  requirementVersion: string;
+  onChange?: () => Promise<void>;
+}) {
   const [data, setData] = useState<PovSourcesView>();
   const [error, setError] = useState<string>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Registry changes can invalidate this response without changing the POV ID.
   useEffect(() => {
     const controller = new AbortController();
     void sourceApi
       .pov(povId, controller.signal)
-      .then(setData)
+      .then((value) => {
+        if (!controller.signal.aborted) {
+          setError(undefined);
+          setData(value);
+        }
+      })
       .catch((error) => {
         if (!controller.signal.aborted) setError(errorMessage(error));
       });
     return () => controller.abort();
-  }, [povId]);
+  }, [povId, requirementVersion]);
 
   function unlink(source: SourceSystem, id: string) {
     return (
@@ -368,6 +360,7 @@ export function PovSourcesPanel({ povId }: { povId: string }) {
           save={async ({ reason }) => {
             await sourceApi.unlink(povId, source, id, reason);
             setData(await sourceApi.pov(povId));
+            await onChange?.();
           }}
         />
       )
@@ -472,6 +465,7 @@ export function PovSourcesPanel({ povId }: { povId: string }) {
                 ? async (id, decision) => {
                     await sourceApi.issue(id, decision, povId);
                     setData(await sourceApi.pov(povId));
+                    await onChange?.();
                   }
                 : undefined
             }

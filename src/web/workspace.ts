@@ -5,25 +5,31 @@ import {
   type RequestHandler,
   Router,
 } from "express";
-import type { createFirstFixtureSync } from "../application/fixture-sync.ts";
 import {
   type createRegistry,
   requireAdministrator,
   WorkspaceError,
 } from "../application/registry.ts";
+import type { createReporting } from "../application/reporting.ts";
+import type { createWorkspaceSources } from "../application/workspace-sources.ts";
 import type { Actor } from "../authorization/policy.ts";
 import type {
   AcknowledgmentStatus,
   ClosureOutcome,
+  DataMode,
   RiskRoute,
 } from "../contracts/pov.ts";
 import type { ExecutionInput } from "../contracts/registry.ts";
 import type { createPersonaSessions } from "./persona-session.ts";
+import { reportingRouter } from "./reporting.ts";
+import { sourcesRouter } from "./sources.ts";
 
 export type Workspace = {
   sessions: ReturnType<typeof createPersonaSessions>;
   registry: ReturnType<typeof createRegistry>;
-  integrations: ReturnType<typeof createFirstFixtureSync>;
+  integrations: ReturnType<typeof createWorkspaceSources>;
+  reporting: ReturnType<typeof createReporting>;
+  sourceMode: DataMode;
 };
 
 function body(request: Request): Record<string, unknown> {
@@ -130,6 +136,8 @@ export function workspaceRouter({
   sessions,
   registry,
   integrations,
+  reporting,
+  sourceMode,
 }: Workspace) {
   const router = Router();
   const actor = (request: Request): Actor => {
@@ -148,10 +156,15 @@ export function workspaceRouter({
   };
   const parse = [jsonOnly, json({ limit: "8kb" })];
 
-  router.use(sessions.router);
-  router.use((_request, response, next) => {
+  router.use((request, response, next) => {
     response.set("Cache-Control", "no-store");
+    if (!sessions.workspaceAllowed(request))
+      throw new WorkspaceError(401, "workspace_sign_in_required");
     next();
+  });
+  router.use(sessions.router);
+  router.get("/workspace-mode", (_request, response) => {
+    response.json({ mode: sourceMode });
   });
   router.get("/povs", (request, response) => {
     response.json(registry.index(actor(request)));
@@ -267,7 +280,7 @@ export function workspaceRouter({
       evidence = {
         acknowledgmentStatus,
         acknowledgmentEvidence,
-        supportingNotes: optionalText(data.supportingNotes),
+        supportingNotes: optionalText(data.supportingNotes) ?? rationale,
         objections: optionalText(data.objections),
         commercialNextSteps: optionalText(data.commercialNextSteps),
       };
@@ -281,17 +294,6 @@ export function workspaceRouter({
       }),
     );
   });
-  router.get("/integrations", admin, (request, response) => {
-    response.json(integrations.status(actor(request)));
-  });
-  router.post(
-    "/integrations/eval-instances/sync",
-    admin,
-    ...parse,
-    async (request, response) => {
-      response.json(await integrations.sync(actor(request)));
-    },
-  );
   router.get("/settings", admin, (request, response) => {
     response.json(registry.settings(actor(request)));
   });
@@ -353,6 +355,9 @@ export function workspaceRouter({
       }),
     );
   });
+
+  router.use(sourcesRouter(integrations, actor));
+  router.use(reportingRouter(reporting, sessions.actor));
 
   const errors: ErrorRequestHandler = (error, _request, response, _next) => {
     if (error instanceof WorkspaceError) {

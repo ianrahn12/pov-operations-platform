@@ -1,8 +1,19 @@
 import type { DatabaseSync } from "node:sqlite";
+import type { ReconciliationStatus } from "../contracts/pov.ts";
 
 import type { requiredSourceLabels } from "../contracts/source-workspace.ts";
 
 type Requirement = keyof typeof requiredSourceLabels;
+
+export function classifyReconciliation(
+  complete: boolean,
+  issues: readonly { kind: string }[],
+): ReconciliationStatus {
+  if (issues.some(({ kind }) => kind === "conflicting" || kind === "ambiguous"))
+    return "conflict";
+  if (issues.some(({ kind }) => kind === "unmatched")) return "unmatched";
+  return complete && issues.length === 0 ? "complete" : "incomplete";
+}
 
 export function readPovSourceRequirements(
   database: DatabaseSync,

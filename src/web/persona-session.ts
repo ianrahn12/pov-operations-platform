@@ -151,5 +151,9 @@ export function createPersonaSessions(
   };
   router.use(jsonError);
 
-  return { router, actor: (request: Request) => current(request)?.actor };
+  return {
+    router,
+    workspaceAllowed: options.workspaceAllowed,
+    actor: (request: Request) => current(request)?.actor,
+  };
 }

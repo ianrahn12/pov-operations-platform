@@ -4,8 +4,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { createFirstFixtureSync } from "../src/application/fixture-sync.ts";
 import { createRegistry } from "../src/application/registry.ts";
+import { createReporting } from "../src/application/reporting.ts";
+import { createWorkspaceSources } from "../src/application/workspace-sources.ts";
 import type {
   OperationsWorkspace,
   PovDetail,
@@ -13,16 +14,14 @@ import type {
   RegistryNotification,
 } from "../src/contracts/registry.ts";
 import { openDatabase } from "../src/db/database.ts";
-import { fixtureEvalStore } from "../src/db/fixture-eval-store.ts";
+import type { IntegrationSourcesView } from "../src/contracts/source-workspace.ts";
 import {
   fixturePersonaDirectory,
   initializeOfflineFixtures,
 } from "../src/db/fixture-seed.ts";
 import { registryStore } from "../src/db/registry-store.ts";
-import {
-  createFixtureSourceAdapters,
-  FIXTURE_KEYS,
-} from "../src/sources/fixtures.ts";
+import { reportingStore } from "../src/db/reporting-store.ts";
+import { FIXTURE_KEYS } from "../src/sources/fixtures.ts";
 import { createApp } from "../src/web/app.ts";
 import { createPersonaSessions } from "../src/web/persona-session.ts";
 
@@ -98,12 +97,13 @@ async function start(
         },
       ),
       registry: createRegistry(store, { now: () => clock, nextPovId }),
-      integrations: createFirstFixtureSync(
-        fixtureEvalStore(db),
-        store,
-        createFixtureSourceAdapters("servicenow").evalInstances,
-        () => at,
+      integrations: createWorkspaceSources(
+        db,
+        { sourceMode: "offline" },
+        { now: () => at },
       ),
+      reporting: createReporting(reportingStore(db)),
+      sourceMode: "offline",
     }).listen(0, "127.0.0.1");
     await once(server, "listening");
     const address = server.address();
@@ -222,6 +222,13 @@ test("the seeded Lantern retains its ID through staffing, Eval Instance replay, 
   const before = await request<PovDetail>(route, 200);
   assert.equal(before.row.primeSeName, null);
   assert.deepEqual(
+    before.staffing?.candidates,
+    before.staffing?.teams.find(
+      ({ id }) => id === before.staffing?.currentTeamId,
+    )?.candidates,
+  );
+  assert.ok(before.staffing?.candidates.some(({ id }) => id === "fixture-se"));
+  assert.deepEqual(
     before.products.map(({ id }) => id),
     ["moveworks"],
   );
@@ -239,22 +246,35 @@ test("the seeded Lantern retains its ID through staffing, Eval Instance replay, 
   await select("fixture-admin");
   assert.equal((await hit("/integrations")).status, 200);
   assert.equal((await hit("/settings")).status, 200);
-  const first = await request(
+  const first = await request<IntegrationSourcesView>(
     "/integrations/eval-instances/sync",
     200,
     "POST",
     {},
   );
-  assert.deepEqual(first, {
-    seedAnchor: "2026-06-15",
-    revision: 1,
-    requestCount: 1,
-    instanceCount: 1,
-    lastSuccessfulSyncAt: at,
-  });
-  assert.deepEqual(
-    await request("/integrations/eval-instances/sync", 200, "POST", {}),
-    first,
+  const countEval = ({
+    seedAnchor,
+    revision,
+    requestCount,
+    instanceCount,
+  }: IntegrationSourcesView) => [
+    seedAnchor,
+    revision,
+    requestCount,
+    instanceCount,
+  ];
+  assert.deepEqual(countEval(first), ["2026-06-15", 1, 1, 1]);
+  const replay = await request<IntegrationSourcesView>(
+    "/integrations/eval-instances/sync",
+    200,
+    "POST",
+    {},
+  );
+  assert.deepEqual(countEval(replay), countEval(first));
+  assert.equal(
+    replay.sources.find(({ source }) => source === "eval_instances")
+      ?.lastSuccessfulSyncAt,
+    at,
   );
   const index = await request<RegistryIndex>("/povs", 200);
   assert.deepEqual(
@@ -304,6 +324,10 @@ test("the seeded Lantern retains its ID through staffing, Eval Instance replay, 
     "pending",
   );
   assert.equal(closed.closure?.snapshot.evidence?.criteriaResults.length, 1);
+  assert.equal(
+    closed.closure?.snapshot.evidence?.supportingNotes,
+    completed.rationale,
+  );
   await request(`${route}/closure`, 403, "POST", completed);
   assert.equal(
     app
@@ -320,7 +344,12 @@ test("the seeded Lantern retains its ID through staffing, Eval Instance replay, 
       )
       .all(povId)
       .map(({ kind }) => kind),
-    ["environment_linked", "pov_closed", "staffing_changed"],
+    [
+      "environment_linked",
+      "eval_instance_accepted",
+      "pov_closed",
+      "staffing_changed",
+    ],
   );
   assert.deepEqual(
     app
@@ -467,6 +496,7 @@ test("contributors have revocable evaluation access and only their own dated eff
   await request("/workspaces/team", 403);
   const participant = await request<PovDetail>(route, 200);
   assert.equal(participant.access, "participation");
+  await request(`${route}/sources`, 403);
   assert.ok(participant.criteria.length);
   assert.ok(participant.scope);
   assert.equal(participant.commercial, null);
@@ -527,12 +557,16 @@ test("contributors have revocable evaluation access and only their own dated eff
   const after = await request<OperationsWorkspace>("/workspaces/my", 200);
   assert.deepEqual(after.collaborating, []);
   assert.deepEqual(
-    after.effort.map(({ id, minutes, currentDetailVisible }) => [
-      id,
-      minutes,
-      currentDetailVisible,
-    ]),
-    [[original?.id, 120, false]],
+    after.effort.map(
+      ({ id, minutes, currentDetailVisible, povId, povName }) => [
+        id,
+        minutes,
+        currentDetailVisible,
+        povId,
+        povName,
+      ],
+    ),
+    [[original?.id, 120, false, null, "Historical entry"]],
   );
   await select("fixture-executive");
   const team = await request<OperationsWorkspace>("/workspaces/team", 200);

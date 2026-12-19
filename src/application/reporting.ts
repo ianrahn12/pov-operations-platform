@@ -70,6 +70,7 @@ function reportMetrics(cohort: ReportCohorts, data: ReportingData) {
       environmentCount: pov.environmentCount,
       atRisk: operations.atRisk,
       reconciliation: operations.reconciliation,
+      complete: operations.complete,
     };
   };
   const projectClosure = (
@@ -151,7 +152,7 @@ function reportMetrics(cohort: ReportCohorts, data: ReportingData) {
     ({ operations }) => operations.atRisk === true,
   ).length;
   const complete = current.filter(
-    ({ operations }) => operations.reconciliation === "complete",
+    ({ operations }) => operations.complete === true,
   ).length;
   add("open", "Open POVs", "current", open, projectLive);
   add(
@@ -206,7 +207,7 @@ function reportMetrics(cohort: ReportCohorts, data: ReportingData) {
     current,
     projectLive,
     "percent",
-    current.some(({ operations }) => operations.reconciliation === null)
+    current.some(({ operations }) => operations.complete === null)
       ? null
       : ratio(complete, current.length),
     complete,
@@ -424,7 +425,7 @@ const cascade: Partial<Record<ReportDimension, readonly ReportDimension[]>> = {
 
 export function createReporting(
   store: ReportingStore,
-  operations?: ReportingOperationsReader,
+  readOperations?: () => ReportingOperationsReader,
 ) {
   return {
     query(actor: Actor, query: ReportingQuery): ReportResponse | undefined {
@@ -449,7 +450,8 @@ export function createReporting(
         {
           ...scope,
           operations:
-            operations ?? (() => ({ atRisk: null, reconciliation: null })),
+            readOperations?.() ??
+            (() => ({ atRisk: null, reconciliation: null, complete: null })),
         },
         filters,
       );
@@ -475,7 +477,11 @@ export function createReporting(
               data,
               {
                 ...scope,
-                operations: () => ({ atRisk: null, reconciliation: null }),
+                operations: () => ({
+                  atRisk: null,
+                  reconciliation: null,
+                  complete: null,
+                }),
               },
               Object.fromEntries(
                 parents.map((parent) => [parent, filters[parent]]),

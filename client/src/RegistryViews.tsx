@@ -173,9 +173,9 @@ export function FilteredRegistry({ rows }: { rows: RegistryRow[] }) {
   );
 }
 
-type EffortRow = RegistryEffort & {
+type EffortRow = Omit<RegistryEffort, "povId"> & {
+  povId: string | null;
   povName?: string;
-  currentDetailVisible?: boolean;
 };
 export function EffortTable({ rows }: { rows: EffortRow[] }) {
   const [date, setDate] = useState("");
@@ -212,7 +212,7 @@ export function EffortTable({ rows }: { rows: EffortRow[] }) {
                       {entry.povName && (
                         <>
                           <br />
-                          {entry.currentDetailVisible ? (
+                          {entry.povId ? (
                             <a href={povLink(entry.povId)}>{entry.povName}</a>
                           ) : (
                             "Historical entry"

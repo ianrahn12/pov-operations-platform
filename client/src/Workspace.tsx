@@ -1,7 +1,6 @@
 import { type FormEvent, useState } from "react";
-import type { ClosureOutcome } from "../../src/contracts/pov.ts";
+import type { ClosureOutcome, DataMode } from "../../src/contracts/pov.ts";
 import type {
-  FixtureIntegration,
   PovDetail,
   RegistryIndex,
   RegistrySettings,
@@ -13,6 +12,12 @@ import type {
 } from "../../src/contracts/session.ts";
 import { api, Loaded, useAction, useApi } from "./workspace-api.tsx";
 import { Activity, Effort, Execution, Staffing } from "./PovOperations.tsx";
+import { ReportingView } from "./ReportingView.tsx";
+import {
+  PovSourcesPanel,
+  SourcesIntegrationsPage,
+  SourceWorkspaceReset,
+} from "./Sources.tsx";
 import {
   FilteredRegistry,
   HealthBadge,
@@ -322,56 +327,23 @@ function DetailPage({ id }: { id: string }) {
               )}
             </section>
           )}
-          {detail.access === "full" && detail.row.type === "traditional" && (
-            <section aria-labelledby="eval-heading">
-              <h2 id="eval-heading">Eval Instances</h2>
-              {detail.environments.length === 0 ? (
-                <p>No linked Eval Instance requests.</p>
-              ) : (
-                detail.environments.map(({ request, instances }) => (
-                  <div className="environment" key={request.externalId}>
-                    <p>
-                      <strong>Request</strong> <code>{request.externalId}</code>{" "}
-                      · {request.status}
-                    </p>
-                    <ul>
-                      {instances.map((instance) => (
-                        <li key={instance.externalId}>
-                          <strong>
-                            {instance.platform === "servicenow"
-                              ? "ServiceNow"
-                              : "Moveworks"}
-                          </strong>{" "}
-                          · {instance.status} <code>{instance.externalId}</code>
-                          {instance.provisionedOn &&
-                            ` · Provisioned ${instance.provisionedOn}`}
-                          {instance.retiredOn &&
-                            ` · Retired ${instance.retiredOn}`}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))
-              )}
-            </section>
-          )}
-          {detail.access === "full" && detail.row.type === "labs" && (
-            <section aria-label="Labs">
-              <h2>Labs</h2>
-              {detail.labs.length ? (
-                <ul>
-                  {detail.labs.map((grant) => (
-                    <li key={grant.externalId}>
-                      <code>{grant.externalId}</code> · {grant.status} ·{" "}
-                      {grant.grantedOn ?? "Grant date unknown"}
-                      {grant.endsOn && ` · ends ${grant.endsOn}`}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p>No linked evaluation access grants.</p>
-              )}
-            </section>
+          {detail.access === "full" && (
+            <PovSourcesPanel
+              povId={id}
+              key={id}
+              requirementVersion={JSON.stringify([
+                detail.row.lifecycle,
+                detail.row.primeSeName,
+                detail.row.teamName,
+                detail.staffing?.currentPrimeSeId,
+                detail.staffing?.currentTeamId,
+                detail.execution.actualStartOn,
+                detail.criteria.some(({ text }) => text.trim().length > 0),
+              ])}
+              onChange={async () =>
+                setState({ value: await api<PovDetail>(povLink(id)) })
+              }
+            />
           )}
           <Staffing detail={detail} update={update} />
           <ClosePov detail={detail} update={update} />
@@ -432,66 +404,6 @@ function WinEvidence({
   );
 }
 
-function IntegrationsPage() {
-  const [state, setState] = useApi<FixtureIntegration>("/integrations");
-  const action = useAction();
-  return (
-    <>
-      <h1>Integrations</h1>
-      <Loaded state={state}>
-        {(data) => (
-          <section aria-labelledby="fixture-heading">
-            <h2 id="fixture-heading">Eval Instances fixture feed</h2>
-            <p>Offline fixture mode. No PurpleSuite calls are made.</p>
-            <dl>
-              <div>
-                <dt>Seed anchor</dt>
-                <dd>{data.seedAnchor}</dd>
-              </div>
-              <div>
-                <dt>Fixture revision</dt>
-                <dd>{data.revision}</dd>
-              </div>
-              <div>
-                <dt>Requests</dt>
-                <dd>{data.requestCount}</dd>
-              </div>
-              <div>
-                <dt>Eval Instances</dt>
-                <dd>{data.instanceCount}</dd>
-              </div>
-              <div>
-                <dt>Last successful sync</dt>
-                <dd>{data.lastSuccessfulSyncAt ?? "Not run yet"}</dd>
-              </div>
-            </dl>
-            <button
-              type="button"
-              disabled={action.busy}
-              onClick={() =>
-                action.submit(async () => {
-                  const value = await api<FixtureIntegration>(
-                    "/integrations/eval-instances/sync",
-                    undefined,
-                    { method: "POST", body: {} },
-                  );
-                  setState({ value });
-                  return `Sync completed: ${value.requestCount} request, ${value.instanceCount} Eval Instance.`;
-                })
-              }
-            >
-              {data.revision === 0
-                ? "Sync first Eval Instance"
-                : "Re-run fixture sync"}
-            </button>
-            {action.notice}
-          </section>
-        )}
-      </Loaded>
-    </>
-  );
-}
-
 function SettingsPage() {
   const [state, setState] = useApi<RegistrySettings>("/settings");
   return (
@@ -501,7 +413,7 @@ function SettingsPage() {
         {(data) => (
           <>
             <section aria-labelledby="settings-heading">
-              <h2 id="settings-heading">Offline workspace configuration</h2>
+              <h2 id="settings-heading">Workspace configuration</h2>
               <h3>Product catalog</h3>
               <ul>
                 {data.products.map(({ id, name }) => (
@@ -522,6 +434,7 @@ function SettingsPage() {
               data={data}
               update={(value) => setState({ value })}
             />
+            <SourceWorkspaceReset />
           </>
         )}
       </Loaded>
@@ -532,6 +445,7 @@ function SettingsPage() {
 export function WorkspaceApp() {
   const [session] = useApi<PersonaSession>("/session");
   const [directory] = useApi<{ personas: PersonaSummary[] }>("/personas");
+  const [sourceMode] = useApi<{ mode: DataMode }>("/workspace-mode");
   const action = useAction();
   const [selection, setSelection] = useState("");
   const persona = session.value?.persona;
@@ -542,7 +456,7 @@ export function WorkspaceApp() {
       if (!session.value?.capabilities.administration)
         return <p role="alert">Administrator access required.</p>;
       return route === "/integrations" ? (
-        <IntegrationsPage />
+        <SourcesIntegrationsPage />
       ) : (
         <SettingsPage />
       );
@@ -557,13 +471,20 @@ export function WorkspaceApp() {
         <p role="alert">Team workspace is not available to this persona.</p>
       );
     if (route === "/notifications") return <NotificationsPage />;
+    if (route === "/reporting") return <ReportingView />;
     return <RegistryPage />;
   }
   return (
     <main className="workspace">
       <header className="workspace-header">
         <div>
-          {directory.value && <p className="eyebrow">Offline fixture mode</p>}
+          {sourceMode.value && (
+            <p className="eyebrow">
+              {sourceMode.value.mode === "offline"
+                ? "Offline fixture mode"
+                : "Hybrid mode"}
+            </p>
+          )}
           <p className="brand">POV Operations Platform</p>
         </div>
         <Loaded state={directory}>
@@ -620,6 +541,12 @@ export function WorkspaceApp() {
               aria-current={route === "/my-workspace" ? "page" : undefined}
             >
               My Workspace
+            </a>
+            <a
+              href="/reporting"
+              aria-current={route === "/reporting" ? "page" : undefined}
+            >
+              Reporting
             </a>
             <a
               href="/notifications"

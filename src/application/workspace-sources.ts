@@ -26,7 +26,10 @@ import {
   seedSourcePersonas,
 } from "../db/fixture-seed.ts";
 import { registryStore } from "../db/registry-store.ts";
-import { readPovSourceRequirements } from "../db/source-requirements.ts";
+import {
+  classifyReconciliation,
+  readPovSourceRequirements,
+} from "../db/source-requirements.ts";
 import { sourceStore } from "../db/source-store.ts";
 import { writeTransaction } from "../db/transactions.ts";
 import {
@@ -341,10 +344,12 @@ export function createWorkspaceSources(
 
   function allowPov(actor: Actor, povId: string, mutation = false) {
     const access = subject(povId);
-    if (povReadAccess(actor, access) === "none")
-      throw new WorkspaceError(404, "pov_not_found");
+    const visibility = povReadAccess(actor, access);
+    if (visibility === "none") throw new WorkspaceError(404, "pov_not_found");
     if (mutation && !canResolvePovSource(actor, access))
       throw new WorkspaceError(403, "source_resolution_denied");
+    if (visibility !== "full")
+      throw new WorkspaceError(403, "source_records_denied");
     return canResolvePovSource(actor, access);
   }
 
@@ -415,15 +420,7 @@ export function createWorkspaceSources(
       canResolve,
       requirements,
       issues,
-      status: issues.some(
-        ({ kind }) => kind === "conflicting" || kind === "ambiguous",
-      )
-        ? "conflict"
-        : issues.some(({ kind }) => kind === "unmatched")
-          ? "unmatched"
-          : requirements.complete
-            ? "complete"
-            : "incomplete",
+      status: classifyReconciliation(requirements.complete, issues),
       plans: planIds.flatMap(({ id }) => {
         const plan = store.read({
           source: "purple_pages",

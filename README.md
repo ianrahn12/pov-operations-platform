@@ -1,6 +1,6 @@
 # POV Operations Platform
 
-The local Offline fixture mode includes a fictional persona switcher, a scoped POV registry, and the first fixed Eval Instances sync. Express serves the React/TypeScript client, JSON API, and SQLite health check in one process. The walking skeleton does not enable live sources, full reconciliation, reporting, or deployment.
+The loopback workspace combines a scoped POV registry, staffing, effort, notifications, staged source reconciliation, and reporting. Express serves the React/TypeScript client, same-origin JSON API, and SQLite health check. Offline fixture mode requires no external providers.
 
 - [Business requirements](<POV_Operations_Business_Requirements (1).md>)
 - [Technical plan and approved decisions](docs/technical-plan.md)
@@ -28,10 +28,11 @@ Open `http://127.0.0.1:3000`. To rehearse on a fresh database, set `SOURCE_MODE=
 
 1. Select **SE · Riley Finch** and register a distinct Planned POV on the Dispatch Helpdesk opportunity. Moveworks is assigned automatically. This record is separate from the seeded **Lantern Dispatch evaluation**.
 2. Select **SE Manager · Morgan Reed**, open **Lantern Dispatch evaluation**, and assign Riley Finch.
-3. Select **Administrator · Casey Brook** and run **Sync first Eval Instance** in Integrations. Re-run it to confirm there is still one request and one instance. The sync does not create a POV or change its execution lifecycle.
-4. Return to **SE · Riley Finch**, open the same Lantern POV, and record a closure. The detail page shows the saved accountability and team. On server restart, select a persona again to see the persisted state.
+3. Select **Administrator · Casey Brook** and **Advance Eval Instances stage**. Replay stage 1 to confirm it retains one request and one instance. Advance to stages 2 and 3 to see the paired member and replacement; all three instance IDs remain linked to Lantern. Sync Labs at stage 3 to see distinct access grants on a shared sandbox.
+4. Return to **SE · Riley Finch**, open the same Lantern POV, record effort and close it. In **Reporting**, drill into the current inventory or closure metrics. On restart, select a persona again to see the saved state.
+5. On a disposable database only, the administrator can confirm a local reset from **Settings**. It restores the fixed Offline baseline without contacting PurpleSuite.
 
-The baseline is seeded once with anchor `2026-06-15`. The persona switcher is a simulation, not authentication. It is only mounted when Offline fixture mode is bound to loopback. **Service status** opens `/status`; `/healthz` returns `{"status":"ok"}` when the initialized database is readable, or `503` otherwise. Press Ctrl+C to stop the server.
+The Offline baseline is seeded once with anchor `2026-06-15`. The persona switcher is a simulation, not authentication. The app mounts the workspace only on a loopback listener and also checks the request hostname before granting workspace access. **Service status** opens `/status`; `/healthz` returns `{"status":"ok"}` when the initialized database is readable, or `503` otherwise. Press Ctrl+C to stop the server.
 
 ## Server configuration
 
@@ -40,14 +41,14 @@ The Express process reads the project-root `.env` at startup. Existing process v
 | Variable | Default or requirement |
 | --- | --- |
 | `SOURCE_MODE` | `offline` by default. `hybrid` is an explicit server setting for authorized integration testing. |
-| `HOST` | `127.0.0.1` locally. Use `0.0.0.0` on Railway once deployment is approved. |
+| `HOST` | `127.0.0.1` locally. Non-loopback values do not mount the workspace. |
 | `PORT` | `3000` locally. Inherit Railway's assigned `PORT` when deployed. |
 | `DB_PATH` | Defaults to `.data/pov.sqlite` in offline mode and `.data/pov-hybrid.sqlite` in hybrid mode. Set separate paths on the Railway volume, for example `/data/pov-fixtures.sqlite` and `/data/pov.sqlite`. |
 | `PURPLESUITE_API_BASE_URL` | `https://marketplace.moveworks.com/api/purple-suite`, the verified HTTPS base. |
 | `PURPLESUITE_INSTANCE_ID` | The approved synthetic instance ID. Required only in hybrid mode. |
 | `PURPLESUITE_API_TOKEN` | The authorized read-only bearer token, without `Bearer `. Required only in hybrid mode. |
 
-On a clean local checkout, copy `.env.example` to `.env` **only if `.env` does not already exist**. Open `.env` in a local editor and put the values after `PURPLESUITE_INSTANCE_ID=` and `PURPLESUITE_API_TOKEN=`. Don't paste credentials into chat, shell commands, `.env.example`, `VITE_*` variables, or CI. Keep `SOURCE_MODE=offline` until the read-only credential and live testing are approved. Startup checks configuration format, not provider access or token scope. The scaffold does not call PurpleSuite in either mode; a live adapter smoke is separate.
+Offline mode needs no `.env`. Keep `SOURCE_MODE=offline` until read-only access and live testing are approved. Explicit Hybrid mode uses a separate database, never falls back to fixtures, and only reads PurpleSuite after an administrator triggers the corresponding sync. Startup checks configuration format, not provider access or token scope. Fresh Hybrid POV registration also needs approved staffing mappings for the accepted CRM opportunity IDs; it does not use Offline fixture mappings. Never put credentials in chat, shell commands, `.env.example`, `VITE_*` variables, or CI.
 
 Vite does not load dotenv files or expose custom environment variables to the client. The npm build, client dev, and automated test commands remove PurpleSuite variables before starting their tools. Tests force offline mode and skip local `.env`.
 

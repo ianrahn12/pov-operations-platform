@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { initializeSourceWorkspace } from "../src/application/workspace-sources.ts";
 import { openDatabase } from "../src/db/database.ts";
-import { initializeOfflineFixtures } from "../src/db/fixture-seed.ts";
 import { registryStore } from "../src/db/registry-store.ts";
 import {
   commercialFollowup,
@@ -76,27 +76,20 @@ test("health separates overdue, weekday boundaries, hygiene, manual escalation a
   );
 });
 
-test("a supplied source requirements reader is authoritative rather than combined with fixture heuristics", async (t) => {
+test("Registry health uses shared source requirements for an On Hold POV", async (t) => {
   const db = openDatabase(":memory:");
   t.after(() => db.close());
-  await initializeOfflineFixtures(db);
+  await initializeSourceWorkspace(db);
   db.exec(
-    "UPDATE povs SET lifecycle = 'active' WHERE id = 'fixture-pov-lantern'",
+    "UPDATE povs SET lifecycle = 'on_hold' WHERE id = 'fixture-pov-lantern'",
   );
-  const missing = ["plan", "moveworks"];
-  const store = registryStore(db, {
-    sourceRequirements: () => ({ missing, complete: false }),
-  });
-  assert.deepEqual(store.sourceStatus("fixture-pov-lantern")?.missing, missing);
+  const store = registryStore(db);
   const state = store.healthInputs("fixture-pov-lantern");
   assert.ok(state);
+  assert.equal(state.reconciliation, "incomplete");
   assert.equal(
     state.sourceGap,
-    "Review missing source records: plan, moveworks.",
+    "Review missing source records: servicenow, moveworks.",
   );
   assert.equal(evaluatePovHealth(state, "2026-06-15").data.length, 1);
-  const complete = registryStore(db, {
-    sourceRequirements: () => ({ missing: [], complete: true }),
-  });
-  assert.equal(complete.healthInputs("fixture-pov-lantern")?.sourceGap, null);
 });

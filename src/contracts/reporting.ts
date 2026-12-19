@@ -89,6 +89,7 @@ export type ReportPovRow = Attribution & {
   environmentCount: number;
   atRisk: boolean | null;
   reconciliation: ReconciliationStatus | null;
+  complete: boolean | null;
 };
 export type ReportClosureRow = Attribution & {
   kind: "closure";

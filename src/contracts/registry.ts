@@ -1,6 +1,7 @@
 import type {
   ClosureOutcome,
   ActivityEvent,
+  DataMode,
   Health,
   LabsGrantRecord,
   Notification,
@@ -77,7 +78,8 @@ export type OperationsWorkspace = {
   owned: RegistryRow[];
   collaborating: RegistryRow[];
   team: RegistryRow[];
-  effort: (RegistryEffort & {
+  effort: (Omit<RegistryEffort, "povId"> & {
+    povId: string | null;
     povName: string;
     currentDetailVisible: boolean;
   })[];
@@ -133,6 +135,7 @@ export type PovDetail = {
   staffing: {
     currentPrimeSeId: string | null;
     currentTeamId: string | null;
+    candidates: Pick<Person, "id" | "name">[];
     teams: {
       id: string;
       name: string;
@@ -152,7 +155,7 @@ export type FixtureIntegration = {
 };
 
 export type RegistrySettings = {
-  mode: "offline";
+  mode: DataMode;
   products: Product[];
   teams: Pick<Team, "id" | "name">[];
   riskRules: RiskRule[];

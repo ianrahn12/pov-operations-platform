@@ -15,6 +15,7 @@ import type {
   AcknowledgmentStatus,
   ClosureOutcome,
   ContributorKind,
+  DataMode,
   PovClosure,
   PovType,
   RiskRule,
@@ -78,6 +79,7 @@ function rowView(
     teamName,
     targetCompletionOn,
   } = pov;
+  const health = store.healthInputs(povId);
   return {
     povId,
     id,
@@ -91,7 +93,7 @@ function rowView(
     targetCompletionOn,
     productNames: store.products(povId).map(({ name }) => name),
     health: evaluatePovHealth(
-      store.healthInputs(povId) ?? {
+      health ?? {
         ...pov,
         hasCriteria: false,
         sourceGap: null,
@@ -99,8 +101,7 @@ function rowView(
       at.slice(0, 10),
       rules,
     ).health,
-    reconciliation:
-      access === "full" ? (store.sourceStatus(povId)?.status ?? null) : null,
+    reconciliation: access === "full" ? (health?.reconciliation ?? null) : null,
   };
 }
 
@@ -109,6 +110,7 @@ export function createRegistry(
   options: {
     now?: () => string;
     nextPovId?: () => string;
+    sourceMode?: DataMode;
   } = {},
 ) {
   const now = options.now ?? (() => new Date().toISOString());
@@ -294,6 +296,7 @@ export function createRegistry(
           const currentDetailVisible = current.has(entry.povId);
           return {
             ...entry,
+            povId: currentDetailVisible ? entry.povId : null,
             povName: currentDetailVisible ? entry.povName : "Historical entry",
             currentDetailVisible,
           };
@@ -351,6 +354,17 @@ export function createRegistry(
       } = pov;
       const full = access === "full";
       const canStaff = canChangeStaffing(actor, accessSubject, teamId ?? "");
+      const staffingTeams = canStaff
+        ? store
+            .teams()
+            .filter(({ id }) => canChangeStaffing(actor, accessSubject, id))
+            .map((team) => ({
+              ...team,
+              candidates: store
+                .candidates(team.id)
+                .filter(({ id }) => !accessSubject.contributorIds.includes(id)),
+            }))
+        : [];
       return {
         row: rowView(pov, store, now(), access),
         access,
@@ -412,17 +426,9 @@ export function createRegistry(
           ? {
               currentPrimeSeId: pov.primeSeId,
               currentTeamId: teamId,
-              teams: store
-                .teams()
-                .filter(({ id }) => canChangeStaffing(actor, accessSubject, id))
-                .map((team) => ({
-                  ...team,
-                  candidates: store
-                    .candidates(team.id)
-                    .filter(
-                      ({ id }) => !accessSubject.contributorIds.includes(id),
-                    ),
-                })),
+              candidates:
+                staffingTeams.find(({ id }) => id === teamId)?.candidates ?? [],
+              teams: staffingTeams,
               contributorCandidates: store
                 .people()
                 .filter(({ id }) => id !== pov.primeSeId)
@@ -784,7 +790,7 @@ export function createRegistry(
     settings(actor: Actor): RegistrySettings {
       requireAdministrator(actor);
       return {
-        mode: "offline",
+        mode: options.sourceMode ?? "offline",
         teams: store.teams(),
         products: store.products(),
         riskRules: store.riskRules(),

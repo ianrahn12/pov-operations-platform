@@ -48,6 +48,7 @@ export type ReportingEffort = Pick<
 export type ReportingOperations = {
   atRisk: boolean | null;
   reconciliation: ReconciliationStatus | null;
+  complete: boolean | null;
 };
 export type ReportFacts = {
   povs: readonly ReportingPov[];
