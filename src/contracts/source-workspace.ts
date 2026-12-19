@@ -1,0 +1,84 @@
+import type { EvalInstanceRecord, EvalRequestRecord } from "./pov.ts";
+import type { PurplePlan, SourceModeLabel, SourceSystem } from "./sources.ts";
+
+export const workspaceResetConfirmation = "RESET SYNTHETIC WORKSPACE";
+
+export const sourceNames = {
+  purple_crm: "Purple CRM",
+  purple_pages: "Purple Pages",
+  eval_instances: "Eval Instances",
+  labs: "Labs",
+} as const;
+
+export const requiredSourceLabels = {
+  plan: "A Purple Pages plan is not linked.",
+  criteria: "Working success criteria are missing.",
+  servicenow: "An applicable ServiceNow Eval Instance is missing.",
+  moveworks: "An applicable Moveworks Eval Instance is missing.",
+  labs: "An individual Labs access grant is missing.",
+};
+
+export type SourceCounts = {
+  processed: number;
+  matched: number;
+  added: number;
+  unmatched: number;
+  conflicting: number;
+};
+
+export type SourceRun = SourceCounts & {
+  status: "succeeded" | "failed" | "blocked";
+  error: string | null;
+  startedAt: string;
+  finishedAt: string;
+};
+
+export type SourceIssue = {
+  id: string;
+  kind: string;
+  source: SourceSystem | null;
+  externalId: string | null;
+  povId: string | null;
+  opportunityId: string | null;
+  details: string;
+  candidates?: { id: string; label: string }[];
+};
+
+export type IntegrationSourcesView = {
+  mode: "offline" | "hybrid";
+  seedAnchor: string;
+  revision: number;
+  requestCount: number;
+  instanceCount: number;
+  grantCount: number;
+  sources: {
+    source: SourceSystem;
+    label: SourceModeLabel;
+    attempt: SourceRun | null;
+    lastSuccessfulSyncAt: string | null;
+    stale: boolean;
+  }[];
+  issues: SourceIssue[];
+};
+
+export type PovSourcesView = {
+  canResolve: boolean;
+  requirements: {
+    missing: (keyof typeof requiredSourceLabels)[];
+    complete: boolean;
+  };
+  issues: SourceIssue[];
+  status: "conflict" | "unmatched" | "complete" | "incomplete";
+  plans: ({ id: string } & Pick<PurplePlan, "title" | "scope" | "criteria">)[];
+  environments: {
+    request: EvalRequestRecord;
+    instances: EvalInstanceRecord[];
+  }[];
+  grants: {
+    id: string;
+    sandboxReference: string | null;
+    status: string;
+    grantedOn: string | null;
+    endsOn: string | null;
+  }[];
+};
