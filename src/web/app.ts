@@ -1,15 +1,18 @@
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import express, { type Express } from "express";
+import express, { type Express, type RequestHandler } from "express";
+import { isAdministrator } from "../authorization/policy.ts";
 import type { BootstrapInfo } from "../contracts/bootstrap.ts";
 import { isDatabaseReady, readDatabaseInitializedAt } from "../db/database.ts";
+import { type Workspace, workspaceRouter } from "./workspace.ts";
 
 export function createApp(
   database: DatabaseSync,
   clientDirectory = fileURLToPath(
     new URL("../../dist/client", import.meta.url),
   ),
+  workspace?: Workspace,
 ): Express {
   const app = express();
   app.disable("x-powered-by");
@@ -33,6 +36,7 @@ export function createApp(
     response.json(info);
   });
 
+  if (workspace) app.use("/api", workspaceRouter(workspace));
   app.use("/api", (_request, response) => {
     response.status(404).json({ error: "not_found" });
   });
@@ -44,7 +48,7 @@ export function createApp(
       redirect: false,
     }),
   );
-  app.get(["/", "/status"], (_request, response, next) => {
+  const sendClient: RequestHandler = (_request, response, next) => {
     response.sendFile(join(clientDirectory, "index.html"), (error) => {
       if (!error) return;
       if ("code" in error && error.code === "ENOENT") {
@@ -56,7 +60,27 @@ export function createApp(
         next(error);
       }
     });
-  });
+  };
+  app.get(["/", "/status"], sendClient);
+  if (workspace) {
+    app.get(["/povs", "/povs/:id"], sendClient);
+    app.get(["/integrations", "/settings"], (request, response, next) => {
+      response.set("Cache-Control", "no-store");
+      const actor = workspace.sessions.actor(request);
+      if (!actor || !isAdministrator(actor)) {
+        response
+          .status(actor ? 403 : 401)
+          .type("text")
+          .send(
+            actor
+              ? "Administrator access required"
+              : "Select a fictional persona on the home page first",
+          );
+        return;
+      }
+      sendClient(request, response, next);
+    });
+  }
   app.use((_request, response) => {
     response.status(404).type("text").send("Not found");
   });
