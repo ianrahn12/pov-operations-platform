@@ -63,7 +63,22 @@ export function createApp(
   };
   app.get(["/", "/status"], sendClient);
   if (workspace) {
-    app.get(["/povs", "/povs/:id"], sendClient);
+    app.get(
+      ["/povs", "/povs/:id", "/my-workspace", "/notifications"],
+      sendClient,
+    );
+    app.get("/team-workspace", (request, response, next) => {
+      response.set("Cache-Control", "no-store");
+      const actor = workspace.sessions.actor(request);
+      if (actor?.role !== "manager" && actor?.role !== "executive") {
+        response
+          .status(actor ? 403 : 401)
+          .type("text")
+          .send("Team workspace is not available to this persona.");
+        return;
+      }
+      sendClient(request, response, next);
+    });
     app.get(["/integrations", "/settings"], (request, response, next) => {
       response.set("Cache-Control", "no-store");
       const actor = workspace.sessions.actor(request);

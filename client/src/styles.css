@@ -237,3 +237,59 @@ a:focus-visible {
 .workspace h1 {
   overflow-wrap: anywhere;
 }
+
+.registry-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.registry-health {
+  display: inline-block;
+  border-radius: 0.35rem;
+  padding: 0.1rem 0.4rem;
+  color: #364a60;
+  background: #e8eff5;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.registry-health[data-health="at_risk"] {
+  color: #871d29;
+  background: #ffe6e7;
+}
+
+.registry-health[data-health="needs_attention"] {
+  color: #6a4104;
+  background: #fff0ca;
+}
+
+.registry-health[data-health="on_track"] {
+  color: #125549;
+  background: #d9f2e9;
+}
+
+.registry-alerts {
+  list-style: none;
+  padding: 0;
+}
+
+.registry-alert {
+  border-bottom: 1px solid #d8e2eb;
+  padding: 0.75rem 0;
+}
+
+.workspace .registry-alert p {
+  margin: 0.35rem 0;
+}
+
+.registry-audit {
+  overflow-wrap: anywhere;
+}
+
+.workspace summary {
+  cursor: pointer;
+  font-weight: 700;
+  margin-top: 0.75rem;
+}

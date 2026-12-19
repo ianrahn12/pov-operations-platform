@@ -1,13 +1,21 @@
 import type {
   ClosureOutcome,
+  ActivityEvent,
+  Health,
+  LabsGrantRecord,
+  Notification,
   EvalInstanceRecord,
   EvalRequestRecord,
   Person,
   Pov,
   PovClosure,
+  PovContributor,
+  PovEffort,
   Product,
   SuccessCriterion,
   Team,
+  RiskRule,
+  ReconciliationStatus,
 } from "./pov.ts";
 
 export type RegistryOpportunity = {
@@ -23,6 +31,57 @@ export type RegistryRow = RegistryOpportunity & {
   type: Pov["type"];
   primeSeName: string | null;
   teamName: string | null;
+  health: Health;
+  reconciliation: ReconciliationStatus | null;
+  targetCompletionOn: string | null;
+  productNames: string[];
+};
+
+export type CriterionInput = Pick<
+  SuccessCriterion,
+  "text" | "target" | "mandatory" | "result" | "evidence"
+>;
+export type ExecutionInput = Pick<
+  Pov,
+  | "name"
+  | "plannedStartOn"
+  | "actualStartOn"
+  | "targetCompletionOn"
+  | "scope"
+  | "nextSteps"
+  | "risks"
+> & {
+  lifecycle: Exclude<Pov["lifecycle"], "closed">;
+  criteria: CriterionInput[];
+  productIds: string[];
+};
+export type RegistryEffort = PovEffort & {
+  seName: string;
+  teamName: string | null;
+};
+export type RegistryNotification = Pick<
+  Notification,
+  | "id"
+  | "severity"
+  | "reason"
+  | "openedAt"
+  | "acknowledgedAt"
+  | "resolvedAt"
+  | "resolutionReason"
+> & {
+  owner: string;
+  target: { href: string; label: string } | null;
+  canAct: boolean;
+};
+export type OperationsWorkspace = {
+  owned: RegistryRow[];
+  collaborating: RegistryRow[];
+  team: RegistryRow[];
+  effort: (RegistryEffort & {
+    povName: string;
+    currentDetailVisible: boolean;
+  })[];
+  notifications: RegistryNotification[];
 };
 
 export type RegistryIndex = {
@@ -32,13 +91,40 @@ export type RegistryIndex = {
 
 export type PovDetail = {
   row: RegistryRow;
+  access: "full" | "participation";
   scope: string | null;
+  execution: Pick<
+    Pov,
+    | "plannedStartOn"
+    | "actualStartOn"
+    | "targetCompletionOn"
+    | "nextSteps"
+    | "risks"
+    | "meaningfulUpdatedAt"
+  >;
+  commercial: {
+    stage: string | null;
+    valueCents: number | null;
+    outcome: string | null;
+    closedOn: string | null;
+    ae: string | null;
+  } | null;
+  contributors: (PovContributor & { name: string })[];
+  canRevokeContributors: boolean;
+  activity: (ActivityEvent & { actorName: string | null })[];
+  effort: RegistryEffort[];
+  canWriteOwnEffort: boolean;
+  executionEditor: {
+    products: Product[];
+    manualRiskReason: string | null;
+  } | null;
   products: Product[];
   criteria: SuccessCriterion[];
   environments: {
     request: EvalRequestRecord;
     instances: EvalInstanceRecord[];
   }[];
+  labs: LabsGrantRecord[];
   closure: {
     snapshot: PovClosure;
     accountableSeName: string | null;
@@ -46,7 +132,13 @@ export type PovDetail = {
   } | null;
   staffing: {
     currentPrimeSeId: string | null;
-    candidates: Pick<Person, "id" | "name">[];
+    currentTeamId: string | null;
+    teams: {
+      id: string;
+      name: string;
+      candidates: Pick<Person, "id" | "name">[];
+    }[];
+    contributorCandidates: Pick<Person, "id" | "name">[];
   } | null;
   closureOutcomes: ClosureOutcome[];
 };
@@ -63,4 +155,5 @@ export type RegistrySettings = {
   mode: "offline";
   products: Product[];
   teams: Pick<Team, "id" | "name">[];
+  riskRules: RiskRule[];
 };

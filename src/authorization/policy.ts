@@ -67,6 +67,13 @@ export function canChangeStaffing(
   );
 }
 
+export function canRevokePovParticipation(
+  actor: Actor,
+  pov: PovAccessSubject,
+): boolean {
+  return isAdministrator(actor) || managesTeam(actor, pov.teamId);
+}
+
 export function canClosePov(
   actor: Actor,
   pov: PovAccessSubject,

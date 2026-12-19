@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
 import type { ClosureOutcome } from "../../src/contracts/pov.ts";
 import type {
   FixtureIntegration,
@@ -11,6 +11,17 @@ import type {
   PersonaSession,
   PersonaSummary,
 } from "../../src/contracts/session.ts";
+import { api, Loaded, useAction, useApi } from "./workspace-api.tsx";
+import { Activity, Effort, Execution, Staffing } from "./PovOperations.tsx";
+import {
+  FilteredRegistry,
+  HealthBadge,
+  lifecycle,
+  NotificationsPage,
+  OperationsPage,
+  povLink,
+  RiskRuleSettings,
+} from "./RegistryViews.tsx";
 
 const roles: Record<PersonaRole, string> = {
   se: "SE",
@@ -24,131 +35,6 @@ const outcomes: Record<ClosureOutcome, string> = {
   inconclusive: "Inconclusive",
   cancelled: "Cancelled",
 };
-const lifecycle = {
-  planned: "Planned",
-  active: "Active",
-  on_hold: "On Hold",
-  closed: "Closed",
-};
-const povLink = (id: string) => `/povs/${encodeURIComponent(id)}`;
-
-class ApiError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
-
-async function api<T>(
-  path: string,
-  signal?: AbortSignal,
-  write?: { method: string; body: object },
-): Promise<T> {
-  const response = await fetch(`/api${path}`, {
-    signal,
-    ...(write
-      ? {
-          method: write.method,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(write.body),
-        }
-      : {}),
-  });
-  if (!response.ok) {
-    const data = await response.json().catch(() => null);
-    const messages: Record<string, string> = {
-      invalid_completion_date: "Enter a valid completion date.",
-      completion_before_start:
-        "Completion cannot be before the actual start date.",
-      acknowledgment_evidence_required:
-        "Describe the acknowledgment before choosing Received.",
-      fixture_target_unavailable:
-        "The pinned fixture request could not be linked to the Lantern POV.",
-    };
-    throw new ApiError(
-      response.status,
-      messages[data?.error] ??
-        {
-          401: "Select a fictional persona to continue.",
-          403: "This action is not available to the selected persona.",
-          404: "This page or POV is not available.",
-        }[response.status as 401 | 403 | 404] ??
-        "The request could not be completed. Review your inputs and try again.",
-    );
-  }
-  return response.json();
-}
-
-type Load<T> =
-  | { value: T; error?: never }
-  | { value?: never; error: string }
-  | { value?: never; error?: never };
-
-function useApi<T>(path: string) {
-  const [state, setState] = useState<Load<T>>({});
-  useEffect(() => {
-    const controller = new AbortController();
-    void api<T>(path, controller.signal)
-      .then((value) => setState({ value }))
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted)
-          setState({
-            error:
-              error instanceof ApiError
-                ? error.message
-                : "Could not load workspace data.",
-          });
-      });
-    return () => controller.abort();
-  }, [path]);
-  return [state, setState] as const;
-}
-
-function Loaded<T>({
-  state,
-  children,
-}: {
-  state: Load<T>;
-  children: (value: T) => ReactNode;
-}) {
-  if (state.error) return <p role="alert">{state.error}</p>;
-  if (state.value === undefined) return <p role="status">Loading…</p>;
-  return children(state.value);
-}
-
-function useAction() {
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
-  function submit(run: () => Promise<string | undefined>) {
-    setBusy(true);
-    setNotice(undefined);
-    void run()
-      .then((message) => {
-        if (message) setNotice({ text: message });
-      })
-      .catch((error: unknown) =>
-        setNotice({
-          text:
-            error instanceof ApiError
-              ? error.message
-              : "Could not save the change.",
-          error: true,
-        }),
-      )
-      .finally(() => setBusy(false));
-  }
-  return {
-    busy,
-    submit,
-    notice: notice && (
-      <p className="notice" role={notice.error ? "alert" : "status"}>
-        {notice.text}
-      </p>
-    ),
-  };
-}
-
 function Registration({ index }: { index: RegistryIndex }) {
   const [opportunityId, setOpportunityId] = useState(
     index.registrationOpportunities[0]?.id ?? "",
@@ -235,36 +121,7 @@ function RegistryPage() {
           <>
             <section aria-label="POVs in your scope">
               <h2>POVs in your scope</h2>
-              {index.rows.length === 0 ? (
-                <p>No POVs are currently visible to this persona.</p>
-              ) : (
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>POV</th>
-                        <th>Account</th>
-                        <th>Lifecycle</th>
-                        <th>Prime SE</th>
-                        <th>Team</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {index.rows.map((row) => (
-                        <tr key={row.povId}>
-                          <td>
-                            <a href={povLink(row.povId)}>{row.name}</a>
-                          </td>
-                          <td>{row.accountName}</td>
-                          <td>{lifecycle[row.lifecycle]}</td>
-                          <td>{row.primeSeName ?? "Unassigned"}</td>
-                          <td>{row.teamName ?? "Unassigned"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              <FilteredRegistry rows={index.rows} />
             </section>
             {index.registrationOpportunities.length > 0 && (
               <Registration index={index} />
@@ -273,60 +130,6 @@ function RegistryPage() {
         )}
       </Loaded>
     </>
-  );
-}
-
-function Staffing({
-  detail,
-  update,
-}: {
-  detail: PovDetail;
-  update: (value: PovDetail) => void;
-}) {
-  const action = useAction();
-  if (!detail.staffing) return null;
-  return (
-    <section aria-labelledby="staff-heading">
-      <h2 id="staff-heading">Staffing</h2>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          const body = Object.fromEntries(new FormData(event.currentTarget));
-          action.submit(async () => {
-            update(
-              await api<PovDetail>(
-                `/povs/${encodeURIComponent(detail.row.povId)}/staffing`,
-                undefined,
-                { method: "PUT", body },
-              ),
-            );
-            return "Prime SE saved.";
-          });
-        }}
-      >
-        <label>
-          Prime Moveworks SE{" "}
-          <select
-            required
-            name="primeSeId"
-            defaultValue={detail.staffing.currentPrimeSeId ?? ""}
-          >
-            <option value="" disabled>
-              Select an SE
-            </option>
-            {detail.staffing.candidates.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" disabled={action.busy}>
-          Save assignment
-        </button>
-        {action.notice}
-      </form>
-    </section>
   );
 }
 
@@ -438,7 +241,8 @@ function DetailPage({ id }: { id: string }) {
           <h1>{detail.row.name}</h1>
           <p className="intro">
             {lifecycle[detail.row.lifecycle]} ·{" "}
-            {detail.row.type === "traditional" ? "Traditional" : "Lab-based"}
+            {detail.row.type === "traditional" ? "Traditional" : "Lab-based"} ·{" "}
+            <HealthBadge value={detail.row.health} />
           </p>
           <section aria-labelledby="overview-heading">
             <h2 id="overview-heading">POV details</h2>
@@ -455,22 +259,46 @@ function DetailPage({ id }: { id: string }) {
                 <dt>Products</dt>
                 <dd>{detail.products.map(({ name }) => name).join(", ")}</dd>
               </div>
+              {detail.row.reconciliation && (
+                <div>
+                  <dt>Reconciliation</dt>
+                  <dd>{detail.row.reconciliation}</dd>
+                </div>
+              )}
+              {detail.commercial && (
+                <>
+                  <div>
+                    <dt>CRM stage</dt>
+                    <dd>{detail.commercial.stage ?? "Unknown"}</dd>
+                  </div>
+                  <div>
+                    <dt>CRM opportunity value</dt>
+                    <dd>
+                      {detail.commercial.valueCents === null
+                        ? "Unknown"
+                        : new Intl.NumberFormat("en-US", {
+                            style: "currency",
+                            currency: "USD",
+                          }).format(detail.commercial.valueCents / 100)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>AE</dt>
+                    <dd>{detail.commercial.ae ?? "Unknown"}</dd>
+                  </div>
+                  <div>
+                    <dt>CRM outcome / close date</dt>
+                    <dd>
+                      {detail.commercial.outcome ?? "Unknown"} /{" "}
+                      {detail.commercial.closedOn ?? "Unknown"}
+                    </dd>
+                  </div>
+                </>
+              )}
             </dl>
-            {detail.scope && <p>{detail.scope}</p>}
-            {detail.criteria.length > 0 && (
-              <>
-                <h3>Success criteria</h3>
-                <ul>
-                  {detail.criteria.map(({ id, text, target }) => (
-                    <li key={id}>
-                      {text}
-                      {target && ` (${target})`}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
           </section>
+          <Execution detail={detail} update={update} />
+          <Effort detail={detail} update={update} />
           {detail.closure && (
             <section aria-labelledby="closure-heading">
               <h2 id="closure-heading">Recorded closure</h2>
@@ -494,7 +322,7 @@ function DetailPage({ id }: { id: string }) {
               )}
             </section>
           )}
-          {detail.row.type === "traditional" && (
+          {detail.access === "full" && detail.row.type === "traditional" && (
             <section aria-labelledby="eval-heading">
               <h2 id="eval-heading">Eval Instances</h2>
               {detail.environments.length === 0 ? (
@@ -515,6 +343,10 @@ function DetailPage({ id }: { id: string }) {
                               : "Moveworks"}
                           </strong>{" "}
                           · {instance.status} <code>{instance.externalId}</code>
+                          {instance.provisionedOn &&
+                            ` · Provisioned ${instance.provisionedOn}`}
+                          {instance.retiredOn &&
+                            ` · Retired ${instance.retiredOn}`}
                         </li>
                       ))}
                     </ul>
@@ -523,8 +355,27 @@ function DetailPage({ id }: { id: string }) {
               )}
             </section>
           )}
+          {detail.access === "full" && detail.row.type === "labs" && (
+            <section aria-label="Labs">
+              <h2>Labs</h2>
+              {detail.labs.length ? (
+                <ul>
+                  {detail.labs.map((grant) => (
+                    <li key={grant.externalId}>
+                      <code>{grant.externalId}</code> · {grant.status} ·{" "}
+                      {grant.grantedOn ?? "Grant date unknown"}
+                      {grant.endsOn && ` · ends ${grant.endsOn}`}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No linked evaluation access grants.</p>
+              )}
+            </section>
+          )}
           <Staffing detail={detail} update={update} />
           <ClosePov detail={detail} update={update} />
+          <Activity detail={detail} />
         </>
       )}
     </Loaded>
@@ -642,27 +493,36 @@ function IntegrationsPage() {
 }
 
 function SettingsPage() {
-  const [state] = useApi<RegistrySettings>("/settings");
+  const [state, setState] = useApi<RegistrySettings>("/settings");
   return (
     <>
       <h1>Settings</h1>
       <Loaded state={state}>
         {(data) => (
-          <section aria-labelledby="settings-heading">
-            <h2 id="settings-heading">Offline workspace configuration</h2>
-            <h3>Product catalog</h3>
-            <ul>
-              {data.products.map(({ id, name }) => (
-                <li key={id}>{name} (required)</li>
-              ))}
-            </ul>
-            <h3>Teams</h3>
-            <ul>
-              {data.teams.map(({ id, name }) => (
-                <li key={id}>{name}</li>
-              ))}
-            </ul>
-          </section>
+          <>
+            <section aria-labelledby="settings-heading">
+              <h2 id="settings-heading">Offline workspace configuration</h2>
+              <h3>Product catalog</h3>
+              <ul>
+                {data.products.map(({ id, name }) => (
+                  <li key={id}>
+                    {name}
+                    {id === "moveworks" && " (required)"}
+                  </li>
+                ))}
+              </ul>
+              <h3>Teams</h3>
+              <ul>
+                {data.teams.map(({ id, name }) => (
+                  <li key={id}>{name}</li>
+                ))}
+              </ul>
+            </section>
+            <RiskRuleSettings
+              data={data}
+              update={(value) => setState({ value })}
+            />
+          </>
         )}
       </Loaded>
     </>
@@ -689,6 +549,14 @@ export function WorkspaceApp() {
     }
     if (route.startsWith("/povs/"))
       return <DetailPage id={decodeURIComponent(path.slice(6))} />;
+    if (route === "/my-workspace") return <OperationsPage kind="my" />;
+    if (route === "/team-workspace")
+      return session.value?.capabilities.teamWorkspace ? (
+        <OperationsPage kind="team" />
+      ) : (
+        <p role="alert">Team workspace is not available to this persona.</p>
+      );
+    if (route === "/notifications") return <NotificationsPage />;
     return <RegistryPage />;
   }
   return (
@@ -739,7 +607,36 @@ export function WorkspaceApp() {
         </Loaded>
       </header>
       <nav aria-label="Workspace navigation">
-        {persona && <a href="/povs">POV Registry</a>}
+        {persona && (
+          <>
+            <a
+              href="/povs"
+              aria-current={route === "/povs" ? "page" : undefined}
+            >
+              POV Registry
+            </a>
+            <a
+              href="/my-workspace"
+              aria-current={route === "/my-workspace" ? "page" : undefined}
+            >
+              My Workspace
+            </a>
+            <a
+              href="/notifications"
+              aria-current={route === "/notifications" ? "page" : undefined}
+            >
+              Notifications
+            </a>
+          </>
+        )}
+        {session.value?.capabilities.teamWorkspace && (
+          <a
+            href="/team-workspace"
+            aria-current={route === "/team-workspace" ? "page" : undefined}
+          >
+            Team Workspace
+          </a>
+        )}
         {session.value?.capabilities.administration && (
           <>
             <a href="/integrations">Integrations</a>

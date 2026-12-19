@@ -3,17 +3,27 @@ import type {
   ActivityEvent,
   AcknowledgmentStatus,
   ClosureOutcome,
+  LabsGrantRecord,
+  Notification,
   Pov,
   PovClosure,
+  PovEffort,
   Product,
+  RiskRule,
   SuccessCriterion,
 } from "../contracts/pov.ts";
 import type {
   FixtureIntegration,
+  ExecutionInput,
   PovDetail,
+  RegistryEffort,
   RegistryRow,
 } from "../contracts/registry.ts";
 import type { EvalPlatform } from "../contracts/sources.ts";
+import {
+  defaultRiskRules,
+  type PovHealthInput,
+} from "../domain/registry-health.ts";
 import { writeTransaction } from "./transactions.ts";
 
 const registryRows = `
@@ -21,6 +31,10 @@ const registryRows = `
          p.name, p.type, p.lifecycle, p.scope,
          p.prime_se_id AS primeSeId, p.team_id AS teamId, p.ever_assigned AS everAssigned,
          p.actual_start_on AS actualStartOn, p.assignment_origin AS assignmentOrigin,
+         p.planned_start_on AS plannedStartOn, p.target_completion_on AS targetCompletionOn,
+         p.next_steps AS nextSteps, p.risks, p.meaningful_updated_at AS meaningfulUpdatedAt,
+         p.manual_risk_reason AS manualRiskReason, p.manual_risk_at AS manualRiskAt, p.created_at AS createdAt,
+         o.stage, o.value_cents AS valueCents, o.outcome, o.closed_on AS closedOn, COALESCE(o.ae, a.ae) AS ae,
          se.name AS primeSeName, t.name AS teamName
   FROM povs p JOIN opportunities o ON p.opportunity_id = o.id
   JOIN accounts a ON o.account_id = a.id
@@ -28,13 +42,27 @@ const registryRows = `
   LEFT JOIN teams t ON p.team_id = t.id
 `;
 
-type StoredPov = RegistryRow &
+type StoredPov = Omit<
+  RegistryRow,
+  "health" | "reconciliation" | "productNames"
+> &
   Pick<
     Pov,
-    "scope" | "primeSeId" | "teamId" | "actualStartOn" | "assignmentOrigin"
+    | "scope"
+    | "primeSeId"
+    | "teamId"
+    | "actualStartOn"
+    | "assignmentOrigin"
+    | "plannedStartOn"
+    | "nextSteps"
+    | "risks"
+    | "meaningfulUpdatedAt"
+    | "createdAt"
   > & {
     everAssigned: 0 | 1;
-  };
+    manualRiskReason: string | null;
+    manualRiskAt: string | null;
+  } & NonNullable<PovDetail["commercial"]>;
 
 type StoredClosure = {
   povId: string;
@@ -57,7 +85,21 @@ type StoredClosure = {
   teamName: string;
 };
 
-export function registryStore(database: DatabaseSync) {
+export function registryStore(
+  database: DatabaseSync,
+  options: {
+    sourceRequirements?: (
+      povId: string,
+    ) => { missing: readonly string[]; complete: boolean } | undefined;
+  } = {},
+) {
+  const notificationFields = `
+    SELECT id, rule_id AS ruleId, subject_kind AS subjectKind, subject_id AS subjectId,
+      recipient_kind AS recipientKind, recipient_id AS recipientId, condition_signature AS conditionSignature,
+      occurrence, severity, reason, opened_at AS openedAt, acknowledged_at AS acknowledgedAt,
+      acknowledged_by_id AS acknowledgedById, resolved_at AS resolvedAt, resolved_by_id AS resolvedById,
+      resolution_reason AS resolutionReason FROM notifications
+  `;
   return {
     transact: <Result>(write: () => Result) =>
       writeTransaction(database, write),
@@ -74,6 +116,174 @@ export function registryStore(database: DatabaseSync) {
         .prepare("SELECT se_id FROM pov_contributors WHERE pov_id = ?")
         .all(id)
         .map(({ se_id }) => se_id as string),
+    contributorDetails: (id: string) =>
+      database
+        .prepare(`
+        SELECT c.pov_id AS povId, c.se_id AS seId, c.kind, c.assigned_at AS assignedAt, p.name
+        FROM pov_contributors c JOIN people p ON p.id = c.se_id
+        WHERE c.pov_id = ? ORDER BY c.kind, p.name, p.id
+      `)
+        .all(id) as PovDetail["contributors"],
+    people: () =>
+      database
+        .prepare(
+          "SELECT id, name, team_id AS teamId FROM people WHERE role = 'se' ORDER BY name, id",
+        )
+        .all() as { id: string; name: string; teamId: string | null }[],
+    managerIds: (id: string) =>
+      database
+        .prepare(
+          "SELECT manager_id AS id FROM team_managers WHERE team_id = ? ORDER BY manager_id",
+        )
+        .all(id)
+        .map(({ id }) => id as string),
+    writeContributor(
+      id: string,
+      seId: string,
+      kind: PovDetail["contributors"][number]["kind"] | null,
+      at: string,
+    ) {
+      if (kind === null) {
+        database
+          .prepare(
+            "DELETE FROM pov_contributors WHERE pov_id = ? AND se_id = ?",
+          )
+          .run(id, seId);
+      } else {
+        database
+          .prepare(`
+          INSERT INTO pov_contributors(pov_id, se_id, kind, assigned_at) VALUES (?, ?, ?, ?)
+          ON CONFLICT(pov_id, se_id) DO UPDATE SET kind = excluded.kind, assigned_at = excluded.assigned_at
+        `)
+          .run(id, seId, kind, at);
+      }
+    },
+    effort(id?: string) {
+      return database
+        .prepare(`
+        SELECT e.id, e.pov_id AS povId, e.se_id AS seId, e.work_date AS workDate, e.minutes,
+          e.contributor_team_id AS contributorTeamId, e.created_at AS createdAt, e.updated_at AS updatedAt,
+          p.name AS seName, t.name AS teamName, v.name AS povName
+        FROM pov_effort e JOIN people p ON p.id = e.se_id JOIN povs v ON v.id = e.pov_id
+        LEFT JOIN teams t ON t.id = e.contributor_team_id
+        ${id === undefined ? "" : "WHERE e.pov_id = ?"} ORDER BY e.work_date DESC, e.id
+      `)
+        .all(...(id === undefined ? [] : [id])) as (RegistryEffort & {
+        povName: string;
+      })[];
+    },
+    writeEffort(entry: PovEffort) {
+      database
+        .prepare(`
+        INSERT INTO pov_effort(id, pov_id, se_id, work_date, minutes, contributor_team_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(pov_id, se_id, work_date) DO UPDATE SET minutes = excluded.minutes, updated_at = excluded.updated_at
+      `)
+        .run(
+          entry.id,
+          entry.povId,
+          entry.seId,
+          entry.workDate,
+          entry.minutes,
+          entry.contributorTeamId,
+          entry.createdAt,
+          entry.updatedAt,
+        );
+    },
+    writeExecution(
+      id: string,
+      input: ExecutionInput,
+      at: string,
+      nextId: () => string,
+    ) {
+      database
+        .prepare(`
+        UPDATE povs SET name = ?, lifecycle = ?, planned_start_on = ?, actual_start_on = ?,
+          target_completion_on = ?, scope = ?, next_steps = ?, risks = ?, meaningful_updated_at = ?, updated_at = ?
+        WHERE id = ?
+      `)
+        .run(
+          input.name,
+          input.lifecycle,
+          input.plannedStartOn,
+          input.actualStartOn,
+          input.targetCompletionOn,
+          input.scope,
+          input.nextSteps,
+          input.risks,
+          at,
+          at,
+          id,
+        );
+      database.prepare("DELETE FROM success_criteria WHERE pov_id = ?").run(id);
+      const add = database.prepare(`
+        INSERT INTO success_criteria(id, pov_id, text, target, mandatory, result, evidence, position)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const [position, criterion] of input.criteria.entries()) {
+        add.run(
+          nextId(),
+          id,
+          criterion.text,
+          criterion.target,
+          Number(criterion.mandatory),
+          criterion.result,
+          criterion.evidence,
+          position,
+        );
+      }
+      database
+        .prepare(
+          "DELETE FROM pov_products WHERE pov_id = ? AND product_id <> 'moveworks'",
+        )
+        .run(id);
+      const join = database.prepare(
+        "INSERT INTO pov_products(pov_id, product_id) VALUES (?, ?)",
+      );
+      for (const productId of input.productIds)
+        if (productId !== "moveworks") join.run(id, productId);
+    },
+    manualRisk(id: string, reason: string | null, actor: string, at: string) {
+      database
+        .prepare(`
+        UPDATE povs SET manual_risk_reason = ?, manual_risk_by_id = ?, manual_risk_at = ?,
+          meaningful_updated_at = ?, updated_at = ? WHERE id = ?
+      `)
+        .run(
+          reason,
+          reason === null ? null : actor,
+          reason === null ? null : at,
+          at,
+          at,
+          id,
+        );
+    },
+    activity(id: string): PovDetail["activity"] {
+      const rows = database
+        .prepare(`
+        SELECT e.id, e.pov_id AS povId, actor_id AS actorId, p.name AS actorName, e.kind, occurred_at AS occurredAt,
+         source_system AS source, external_id AS externalId, before_json AS beforeJson, after_json AS afterJson, e.reason
+        FROM activity_events e LEFT JOIN people p ON p.id = e.actor_id
+        WHERE e.pov_id = ? ORDER BY occurred_at DESC, e.rowid DESC
+      `)
+        .all(id) as (Omit<
+        PovDetail["activity"][number],
+        "sourceKey" | "before" | "after"
+      > & {
+        source: NonNullable<ActivityEvent["sourceKey"]>["source"] | null;
+        externalId: string | null;
+        beforeJson: string | null;
+        afterJson: string | null;
+      })[];
+      return rows.map(
+        ({ source, externalId, beforeJson, afterJson, ...row }) => ({
+          ...row,
+          sourceKey: source && externalId ? { source, externalId } : null,
+          before: beforeJson === null ? null : JSON.parse(beforeJson),
+          after: afterJson === null ? null : JSON.parse(afterJson),
+        }),
+      );
+    },
     registrationOpportunities(seId: string) {
       return database
         .prepare(`
@@ -165,6 +375,225 @@ export function registryStore(database: DatabaseSync) {
         ) as PovDetail["environments"][number]["instances"],
       }));
     },
+    labs: (id: string) =>
+      database
+        .prepare(`
+      SELECT g.external_id AS externalId, g.sandbox_reference AS sandboxReference, g.status,
+        g.granted_on AS grantedOn, g.ends_on AS endsOn FROM labs_grants g
+      JOIN environment_links l ON l.source_system = 'labs' AND l.external_id = g.external_id
+      WHERE l.pov_id = ? ORDER BY g.external_id
+    `)
+        .all(id) as LabsGrantRecord[],
+    sourceStatus(id: string) {
+      const pov = this.find(id);
+      if (!pov) return undefined;
+      const authority = options.sourceRequirements?.(id);
+      const issues = database
+        .prepare(`
+        SELECT issue_key AS issueKey, kind FROM reconciliation_issues WHERE status = 'open' AND pov_id = ? ORDER BY issue_key
+      `)
+        .all(id) as { issueKey: string; kind: string }[];
+      const missing = [...(authority?.missing ?? [])];
+      if (!authority && pov.lifecycle === "active") {
+        if (pov.type === "labs") {
+          if (!this.labs(id).length) missing.push("labs");
+        } else {
+          const requests = this.environments(id);
+          const platforms = requests.length
+            ? [
+                ...new Set(
+                  requests.flatMap(
+                    ({ request }) => request.applicablePlatforms,
+                  ),
+                ),
+              ]
+            : ["servicenow", "moveworks"];
+          for (const platform of platforms) {
+            if (
+              requests.some(
+                ({ request, instances }) =>
+                  request.applicablePlatforms.includes(
+                    platform as EvalPlatform,
+                  ) &&
+                  !instances.some(
+                    (instance) =>
+                      instance.platform === platform && !instance.retiredOn,
+                  ),
+              ) ||
+              !requests.length
+            )
+              missing.push(platform);
+          }
+        }
+      }
+      const status: RegistryRow["reconciliation"] = issues.some(({ kind }) =>
+        /conflict|ambiguous/i.test(kind),
+      )
+        ? "conflict"
+        : issues.some(({ kind }) => /unmatched/i.test(kind))
+          ? "unmatched"
+          : missing.length || issues.length || authority?.complete === false
+            ? "incomplete"
+            : "complete";
+      return {
+        status,
+        missing,
+        issueKeys: issues.map(({ issueKey }) => issueKey),
+      };
+    },
+    healthInputs(id: string): PovHealthInput | undefined {
+      const pov = this.find(id);
+      if (!pov) return undefined;
+      const source = this.sourceStatus(id);
+      const missing = source?.missing ?? [];
+      const issueKeys = source?.issueKeys ?? [];
+      const sourceGap = missing.length
+        ? `Review missing source records: ${missing.join(", ")}.`
+        : issueKeys.length
+          ? "Review the unresolved source discrepancies."
+          : null;
+      return {
+        ...pov,
+        sourceGap,
+        sourceSignature: JSON.stringify([missing, issueKeys]),
+        hasCriteria: this.criteria(id).some(
+          ({ text }) => text.trim().length > 0,
+        ),
+      };
+    },
+    riskRules(): RiskRule[] {
+      const stored = database
+        .prepare(
+          "SELECT id, enabled, severity, threshold, routing_json AS routing FROM risk_rules",
+        )
+        .all() as (Omit<RiskRule, "enabled" | "routing"> & {
+        enabled: number;
+        routing: string;
+      })[];
+      return defaultRiskRules.map((preset) => {
+        const row = stored.find(({ id }) => id === preset.id);
+        return row
+          ? {
+              ...row,
+              enabled: Boolean(row.enabled),
+              routing: JSON.parse(row.routing),
+            }
+          : preset;
+      });
+    },
+    saveRule(rule: RiskRule, preserve: boolean) {
+      database
+        .prepare(`
+        INSERT INTO risk_rules(id, enabled, severity, threshold, routing_json) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO ${preserve ? "NOTHING" : "UPDATE SET enabled = excluded.enabled, severity = excluded.severity, threshold = excluded.threshold, routing_json = excluded.routing_json"}
+      `)
+        .run(
+          rule.id,
+          Number(rule.enabled),
+          rule.severity,
+          rule.threshold,
+          JSON.stringify(rule.routing),
+        );
+    },
+    notifications: () =>
+      database
+        .prepare(`${notificationFields} ORDER BY opened_at DESC, rowid DESC`)
+        .all() as Notification[],
+    notificationOwner(kind: Notification["recipientKind"], id: string) {
+      if (kind === "admin_queue") return "Administration queue";
+      const row =
+        kind === "person"
+          ? database.prepare("SELECT name FROM people WHERE id = ?").get(id)
+          : database.prepare("SELECT name FROM teams WHERE id = ?").get(id);
+      return row ? String(row.name) : "Management queue";
+    },
+    clearManualNotificationSuppression(id: string) {
+      // Preserve the resolved audit row while ending suppression for this occurrence.
+      database
+        .prepare(`
+        UPDATE notifications SET condition_signature = 'cleared:' || condition_signature
+        WHERE id = ? AND resolved_by_id IS NOT NULL AND condition_signature NOT LIKE 'cleared:%'
+      `)
+        .run(id);
+    },
+    openNotification(
+      n: Omit<
+        Notification,
+        | "acknowledgedAt"
+        | "acknowledgedById"
+        | "resolvedAt"
+        | "resolvedById"
+        | "resolutionReason"
+      >,
+    ) {
+      database
+        .prepare(`
+        INSERT INTO notifications(id, rule_id, subject_kind, subject_id, recipient_kind, recipient_id,
+          condition_signature, occurrence, severity, reason, opened_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `)
+        .run(
+          n.id,
+          n.ruleId,
+          n.subjectKind,
+          n.subjectId,
+          n.recipientKind,
+          n.recipientId,
+          n.conditionSignature,
+          n.occurrence,
+          n.severity,
+          n.reason,
+          n.openedAt,
+        );
+    },
+    acknowledgeNotification(id: string, at: string, actorId: string) {
+      database
+        .prepare(`
+        UPDATE notifications SET acknowledged_at = ?, acknowledged_by_id = ?
+        WHERE id = ? AND acknowledged_at IS NULL AND resolved_at IS NULL
+      `)
+        .run(at, actorId, id);
+    },
+    resolveNotification(
+      id: string,
+      at: string,
+      actorId: string | null,
+      reason: string,
+    ) {
+      database
+        .prepare(`
+        UPDATE notifications SET resolved_at = ?, resolved_by_id = ?, resolution_reason = ?
+        WHERE id = ? AND resolved_at IS NULL
+      `)
+        .run(at, actorId, reason, id);
+    },
+    unmatchedIssues() {
+      return database
+        .prepare(`
+        SELECT id FROM reconciliation_issues WHERE status = 'open' AND pov_id IS NULL AND kind LIKE '%unmatched%'
+        ORDER BY id
+      `)
+        .all() as { id: string }[];
+    },
+    earliestPendingWins() {
+      return database
+        .prepare(`
+        SELECT opportunityId, povId, winOn, primeSeId, teamId FROM (
+          SELECT p.opportunity_id AS opportunityId, p.id AS povId, c.win_on AS winOn,
+            c.accountable_se_id AS primeSeId, c.team_id AS teamId,
+            ROW_NUMBER() OVER (PARTITION BY p.opportunity_id ORDER BY c.win_on, p.id) AS rank
+          FROM pov_closures c JOIN povs p ON p.id = c.pov_id
+          JOIN opportunities o ON o.id = p.opportunity_id WHERE o.outcome = 'pending' AND c.outcome = 'technical_win'
+        ) WHERE rank = 1
+      `)
+        .all() as {
+        opportunityId: string;
+        povId: string;
+        winOn: string;
+        primeSeId: string;
+        teamId: string;
+      }[];
+    },
     closure: (id: string) =>
       database
         .prepare(`
@@ -215,12 +644,12 @@ export function registryStore(database: DatabaseSync) {
         )
         .run(pov.id);
     },
-    assign(id: string, primeSeId: string, at: string) {
+    assign(id: string, primeSeId: string | null, teamId: string, at: string) {
       database
         .prepare(
-          "UPDATE povs SET prime_se_id = ?, assignment_origin = 'local', updated_at = ? WHERE id = ?",
+          "UPDATE povs SET prime_se_id = ?, team_id = ?, assignment_origin = 'local', updated_at = ? WHERE id = ?",
         )
-        .run(primeSeId, at, id);
+        .run(primeSeId, teamId, at, id);
     },
     close(closure: PovClosure) {
       database
