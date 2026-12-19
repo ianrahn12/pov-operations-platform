@@ -1,0 +1,84 @@
+:root {
+  color-scheme: light;
+  color: #182638;
+  background: #f4f7fa;
+  font: 1rem/1.55 system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: clamp(2.5rem, 8vw, 6rem) 1.25rem;
+}
+
+.eyebrow {
+  color: #216058;
+  margin: 0 0 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 750;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(2rem, 6vw, 3.5rem);
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+}
+
+.intro {
+  color: #485a70;
+  font-size: 1.15rem;
+}
+
+section {
+  margin-top: 2rem;
+  padding: clamp(1rem, 5vw, 2rem);
+  background: #fff;
+  border: 1px solid #d8e2eb;
+  border-radius: 1rem;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.service-status {
+  margin-block: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #d8e2eb;
+  border-radius: 0.625rem;
+  background: #f4f7fa;
+}
+
+.service-status p {
+  margin: 0;
+}
+
+.service-status time {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.service-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+}
+
+a {
+  color: #165e57;
+  font-weight: 700;
+  text-underline-offset: 0.2em;
+}
+
+a:focus-visible {
+  outline: 2px solid #165e57;
+  outline-offset: 4px;
+}

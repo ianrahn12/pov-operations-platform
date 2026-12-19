@@ -1,0 +1,12 @@
+# Working on the POV Operations Platform
+
+- Read `docs/technical-plan.md` and `POV_Operations_Business_Requirements (1).md` before changing business behavior. Preserve the MVP as a foundation for Phase 2; do not make material scope, schedule or architecture changes without approval.
+- Use Node 22.18+ with Node 22.x for CI parity, the npm lockfile, and the commands in `README.md`. On Windows PowerShell use `npm.cmd`. Run `npm run typecheck`, `npm test`, and `npm run build` (or `npm.cmd` equivalents) plus affected HTTP/browser flows before reporting changes as verified.
+- Develop the React client in `client/` using the Vite proxy. Use `npm start` after `npm run build` to verify the single-process production path. Keep API and health responses out of the client HTML fallback.
+- Keep policy and domain logic out of the client. Centralize role and row scope on the server, including direct routes and mutations. Keep the MVP persona switcher distinct from enterprise authentication.
+- Use only fictional data, including approved synthetic PurpleSuite datasets. Integrations are read-only; never call PurpleSuite from reset, Offline fixture mode, standard CI or headless assurance. Never commit secrets, private links, local environment files, SQLite data, or logs.
+- Preserve Purple CRM authority and registry edits. Use stable references and eligible evidence. Exact, unique CRM name pairs without stable relationship references may resolve an opportunity, never a POV. Surface ambiguity and preserve the last accepted data on sync failure. Re-running identical syncs must not duplicate POVs, issues, links, or alerts.
+- Include Moveworks on every POV. Additional catalog selections are approved ServiceNow products; do not invent product labels or let an import or edit remove Moveworks.
+- Do not conflate POV lifecycle, provisioning, reconciliation, health, and CRM outcomes. Use one cohort query for a metric and its drill-down. Deduplicate POV totals by engagement ID and commercial value/conversion by opportunity ID.
+- Keep schema and contract changes coordinated across worktrees. Apply SQLite writes transactionally and never overwrite existing data at startup. Use temporary DBs and fixed dates in tests; avoid sharing a live SQLite file across workers.
+- Do not push, publish artifacts, configure external services, or deploy without authorization. Record only Factory, review, CI, and hosting evidence that actually occurred.
