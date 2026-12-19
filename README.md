@@ -10,7 +10,7 @@ Local foundation for the POV Operations Platform MVP. Express serves a React/Typ
 
 ## Run the production build locally
 
-Use Node.js 22.18 or later; use Node 22.x to match the planned CI and hosted runtime. SQLite is included in Node, so no separate database, Docker, or Railway CLI is needed. The `node:sqlite` experimental warning on Node 22 is expected.
+Use Node.js 22.18 or later; use Node 22.x to match CI and the planned hosted runtime. SQLite is included in Node, so no separate database, Docker, or Railway CLI is needed. The `node:sqlite` experimental warning on Node 22 is expected.
 
 In Windows PowerShell, run from this directory:
 
@@ -49,3 +49,11 @@ The default SQLite files and their sidecars are ignored by Git. Startup refuses 
 ## Develop locally
 
 After `npm.cmd ci`, run `npm.cmd run dev` for the Express server and `npm.cmd run dev:client` in a second terminal for Vite. Open the local URL printed by Vite, normally `http://127.0.0.1:5173`. Vite proxies `/api` and `/healthz` to Express. If you change the backend port (including in `.env`), set `$env:PORT` to the same port in the Vite terminal before running `npm.cmd run dev:client`. Put client code in `client/` and shared JSON types in `src/contracts/`.
+
+## Readiness checks
+
+Readiness CI runs on Linux and Node 22 for pull requests to main and pushes to main. It uses the npm lockfile and runs type checking, offline tests, the production build, linting, and formatting validation without repository or provider secrets.
+
+Use `npm.cmd run lint` and `npm.cmd run format:check` locally in addition to install, type check, test, and build. `npm.cmd run format` applies the shared two-space, LF formatting to the client, server, scripts, tests, and tooling configuration. These commands do not change the strict TypeScript settings.
+
+The separate Droid workflows use the Factory GitHub App and the `FACTORY_API_KEY` Actions secret. Same-repository, non-draft PRs to main receive a shallow automatic security review, not an automatic general code review. Once the command workflow is on main, an authorized user can request a general review with `@droid review` in a top-level PR comment. The standard CI workflow does not use the review secret.

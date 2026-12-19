@@ -13,7 +13,11 @@ function start() {
   try {
     config = loadServerConfig();
   } catch (error) {
-    fail(error instanceof ConfigurationError ? `Configuration error: ${error.message}` : "Configuration could not be loaded.");
+    fail(
+      error instanceof ConfigurationError
+        ? `Configuration error: ${error.message}`
+        : "Configuration could not be loaded.",
+    );
     return;
   }
 
@@ -21,20 +25,28 @@ function start() {
   try {
     database = openDatabase(config.databasePath, config.sourceMode);
   } catch (error) {
-    fail(error instanceof DatabaseModeError ? error.message : "Database could not be opened. Check DB_PATH and its permissions.");
+    fail(
+      error instanceof DatabaseModeError
+        ? error.message
+        : "Database could not be opened. Check DB_PATH and its permissions.",
+    );
     return;
   }
 
   const server = createServer(createApp(database));
   server.once("error", () => {
-    fail("Server could not listen. Check HOST and PORT and whether the port is already in use.");
+    fail(
+      "Server could not listen. Check HOST and PORT and whether the port is already in use.",
+    );
     database.close();
   });
 
   server.listen(config.port, config.host, () => {
     const address = server.address();
     if (address && typeof address !== "string") {
-      console.log(`POV Operations Platform listening on port ${address.port} (${config.sourceMode})`);
+      console.log(
+        `POV Operations Platform listening on port ${address.port} (${config.sourceMode})`,
+      );
     }
   });
 

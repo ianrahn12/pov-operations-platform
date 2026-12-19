@@ -2,7 +2,9 @@
   color-scheme: light;
   color: #182638;
   background: #f4f7fa;
-  font: 1rem/1.55 system-ui, sans-serif;
+  font:
+    1rem / 1.55 system-ui,
+    sans-serif;
 }
 
 body {
