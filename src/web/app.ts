@@ -7,7 +7,9 @@ import { isDatabaseReady, readDatabaseInitializedAt } from "../db/database.ts";
 
 export function createApp(
   database: DatabaseSync,
-  clientDirectory = fileURLToPath(new URL("../../dist/client", import.meta.url)),
+  clientDirectory = fileURLToPath(
+    new URL("../../dist/client", import.meta.url),
+  ),
 ): Express {
   const app = express();
   app.disable("x-powered-by");
@@ -15,7 +17,9 @@ export function createApp(
   app.get("/healthz", (_request, response) => {
     const ready = isDatabaseReady(database);
     response.set("Cache-Control", "no-store");
-    response.status(ready ? 200 : 503).json({ status: ready ? "ok" : "unavailable" });
+    response
+      .status(ready ? 200 : 503)
+      .json({ status: ready ? "ok" : "unavailable" });
   });
 
   app.get("/api/bootstrap", (_request, response) => {
@@ -33,15 +37,21 @@ export function createApp(
     response.status(404).json({ error: "not_found" });
   });
 
-  app.use("/assets", express.static(join(clientDirectory, "assets"), {
-    index: false,
-    redirect: false,
-  }));
+  app.use(
+    "/assets",
+    express.static(join(clientDirectory, "assets"), {
+      index: false,
+      redirect: false,
+    }),
+  );
   app.get(["/", "/status"], (_request, response, next) => {
     response.sendFile(join(clientDirectory, "index.html"), (error) => {
       if (!error) return;
       if ("code" in error && error.code === "ENOENT") {
-        response.status(503).type("text").send("Client build unavailable. Run npm run build.");
+        response
+          .status(503)
+          .type("text")
+          .send("Client build unavailable. Run npm run build.");
       } else {
         next(error);
       }

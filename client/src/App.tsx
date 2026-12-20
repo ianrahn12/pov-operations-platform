@@ -34,11 +34,20 @@ function ServiceStatus() {
   return (
     <div className="service-status" role="status">
       {status.kind === "loading" && <p>Checking database status…</p>}
-      {status.kind === "unavailable" && <p>Database status unavailable. Refresh to try again.</p>}
+      {status.kind === "unavailable" && (
+        <p>Database status unavailable. Refresh to try again.</p>
+      )}
       {status.kind === "ready" && (
         <>
-          <p><strong>SQLite ready</strong></p>
-          <p>Initialized at <time dateTime={status.info.initializedAt}>{status.info.initializedAt}</time></p>
+          <p>
+            <strong>SQLite ready</strong>
+          </p>
+          <p>
+            Initialized at{" "}
+            <time dateTime={status.info.initializedAt}>
+              {status.info.initializedAt}
+            </time>
+          </p>
         </>
       )}
     </div>
@@ -58,10 +67,14 @@ export function App() {
           : "A workspace for managing proofs of value and reconciling their source records."}
       </p>
       <section aria-labelledby="status-heading">
-        <h2 id="status-heading">{onStatusPage ? "Database" : "Service status"}</h2>
+        <h2 id="status-heading">
+          {onStatusPage ? "Database" : "Service status"}
+        </h2>
         <ServiceStatus />
         {!onStatusPage && (
-          <p>Registry, reconciliation, and reporting are not implemented yet.</p>
+          <p>
+            Registry, reconciliation, and reporting are not implemented yet.
+          </p>
         )}
         <div className="service-links">
           <a href={onStatusPage ? "/" : "/status"}>

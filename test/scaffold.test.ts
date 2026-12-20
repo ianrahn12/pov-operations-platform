@@ -15,10 +15,12 @@ test("opens the same SQLite database without resetting saved values", (t) => {
   const recordedAt = "2026-01-01T00:00:00.000Z";
 
   try {
-    const saved = first.prepare("UPDATE app_metadata SET value = ? WHERE key = ?")
+    const saved = first
+      .prepare("UPDATE app_metadata SET value = ? WHERE key = ?")
       .run(recordedAt, "initialized_at");
     assert.equal(saved.changes, 1);
-    first.prepare("INSERT INTO app_metadata (key, value) VALUES (?, ?)")
+    first
+      .prepare("INSERT INTO app_metadata (key, value) VALUES (?, ?)")
       .run("test_marker", "preserved");
   } finally {
     first.close();
@@ -26,7 +28,9 @@ test("opens the same SQLite database without resetting saved values", (t) => {
 
   const reopened = openDatabase(path);
   try {
-    const read = reopened.prepare("SELECT value FROM app_metadata WHERE key = ?");
+    const read = reopened.prepare(
+      "SELECT value FROM app_metadata WHERE key = ?",
+    );
     assert.equal(read.get("initialized_at")?.value, recordedAt);
     assert.equal(read.get("test_marker")?.value, "preserved");
   } finally {
@@ -34,7 +38,8 @@ test("opens the same SQLite database without resetting saved values", (t) => {
   }
 });
 
-const shell = '<!doctype html><title>Scaffold fixture</title><div id="root"></div>';
+const shell =
+  '<!doctype html><title>Scaffold fixture</title><div id="root"></div>';
 
 async function serveScaffold(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), "pov-http-"));
@@ -48,7 +53,7 @@ async function serveScaffold(t: TestContext) {
   t.after(async () => {
     if (server.listening) {
       await new Promise<void>((resolve, reject) => {
-        server.close((error) => error ? reject(error) : resolve());
+        server.close((error) => (error ? reject(error) : resolve()));
       });
     }
     database.close();
@@ -78,7 +83,10 @@ test("serves the client shell and assets without masking API or asset misses", a
 
   const missingApi = await fetch(`${baseUrl}/api/unknown`, options);
   assert.equal(missingApi.status, 404);
-  assert.match(missingApi.headers.get("content-type") ?? "", /^application\/json/);
+  assert.match(
+    missingApi.headers.get("content-type") ?? "",
+    /^application\/json/,
+  );
   assert.deepEqual(await missingApi.json(), { error: "not_found" });
 
   for (const path of ["/assets/missing.js", "/not-a-page"]) {
@@ -90,7 +98,10 @@ test("serves the client shell and assets without masking API or asset misses", a
   rmSync(join(client, "index.html"));
   const unbuilt = await fetch(`${baseUrl}/status`, options);
   assert.equal(unbuilt.status, 503);
-  assert.equal(await unbuilt.text(), "Client build unavailable. Run npm run build.");
+  assert.equal(
+    await unbuilt.text(),
+    "Client build unavailable. Run npm run build.",
+  );
 
   const health = await fetch(`${baseUrl}/healthz`);
   assert.equal(health.status, 200);
@@ -100,7 +111,8 @@ test("serves the client shell and assets without masking API or asset misses", a
 test("reports persisted bootstrap metadata and database readiness over HTTP", async (t) => {
   const { database, baseUrl } = await serveScaffold(t);
   const initializedAt = "2026-01-01T00:00:00.000Z";
-  database.prepare("UPDATE app_metadata SET value = ? WHERE key = ?")
+  database
+    .prepare("UPDATE app_metadata SET value = ? WHERE key = ?")
     .run(initializedAt, "initialized_at");
 
   const bootstrap = await fetch(`${baseUrl}/api/bootstrap`);
@@ -113,7 +125,9 @@ test("reports persisted bootstrap metadata and database readiness over HTTP", as
   assert.equal(healthy.headers.get("cache-control"), "no-store");
   assert.deepEqual(await healthy.json(), { status: "ok" });
 
-  database.prepare("DELETE FROM app_metadata WHERE key = ?").run("initialized_at");
+  database
+    .prepare("DELETE FROM app_metadata WHERE key = ?")
+    .run("initialized_at");
   const unhealthy = await fetch(`${baseUrl}/healthz`);
   assert.equal(unhealthy.status, 503);
   assert.deepEqual(await unhealthy.json(), { status: "unavailable" });
