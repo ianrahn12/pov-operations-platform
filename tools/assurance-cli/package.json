@@ -1,0 +1,7 @@
+{
+  "name": "pov-assurance-cli",
+  "private": true,
+  "dependencies": {
+    "@factory/cli": "1.36.1"
+  }
+}

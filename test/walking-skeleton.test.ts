@@ -4,20 +4,24 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { createFirstFixtureSync } from "../src/application/fixture-sync.ts";
 import { createRegistry } from "../src/application/registry.ts";
-import type { PovDetail, RegistryIndex } from "../src/contracts/registry.ts";
+import { createReporting } from "../src/application/reporting.ts";
+import { createWorkspaceSources } from "../src/application/workspace-sources.ts";
+import type {
+  OperationsWorkspace,
+  PovDetail,
+  RegistryIndex,
+  RegistryNotification,
+} from "../src/contracts/registry.ts";
 import { openDatabase } from "../src/db/database.ts";
-import { fixtureEvalStore } from "../src/db/fixture-eval-store.ts";
+import type { IntegrationSourcesView } from "../src/contracts/source-workspace.ts";
 import {
   fixturePersonaDirectory,
   initializeOfflineFixtures,
 } from "../src/db/fixture-seed.ts";
 import { registryStore } from "../src/db/registry-store.ts";
-import {
-  createFixtureSourceAdapters,
-  FIXTURE_KEYS,
-} from "../src/sources/fixtures.ts";
+import { reportingStore } from "../src/db/reporting-store.ts";
+import { FIXTURE_KEYS } from "../src/sources/fixtures.ts";
 import { createApp } from "../src/web/app.ts";
 import { createPersonaSessions } from "../src/web/persona-session.ts";
 
@@ -32,7 +36,11 @@ const completed = {
   objections: "Fictional fallback review",
 };
 
-async function start(t: TestContext, nextPovId?: () => string) {
+async function start(
+  t: TestContext,
+  nextPovId?: () => string,
+  extraPersonas = false,
+) {
   const dir = mkdtempSync(join(tmpdir(), "pov-walking-"));
   writeFileSync(
     join(dir, "index.html"),
@@ -43,23 +51,59 @@ async function start(t: TestContext, nextPovId?: () => string) {
   let server: ReturnType<ReturnType<typeof createApp>["listen"]>;
   let base: string;
   let cookie = "";
+  let clock = at;
 
   async function boot() {
     db = openDatabase(path);
     await initializeOfflineFixtures(db);
     const store = registryStore(db);
+    const directory = fixturePersonaDirectory(db);
     server = createApp(db, dir, {
-      sessions: createPersonaSessions(fixturePersonaDirectory(db), {
-        workspaceAllowed: () => true,
-        secureCookies: false,
-      }),
-      registry: createRegistry(store, { now: () => at, nextPovId }),
-      integrations: createFirstFixtureSync(
-        fixtureEvalStore(db),
-        store,
-        createFixtureSourceAdapters("servicenow").evalInstances,
-        () => at,
+      sessions: createPersonaSessions(
+        extraPersonas
+          ? {
+              ...directory,
+              find(id) {
+                const known = directory.find(id);
+                if (known) return known;
+                const person = db
+                  .prepare("SELECT name, role FROM people WHERE id = ?")
+                  .get(id);
+                if (
+                  !person ||
+                  (person.role !== "se" && person.role !== "manager")
+                )
+                  return undefined;
+                const managedTeamIds = db
+                  .prepare(
+                    "SELECT team_id AS id FROM team_managers WHERE manager_id = ?",
+                  )
+                  .all(id)
+                  .map(({ id }) => String(id));
+                return {
+                  summary: {
+                    id,
+                    label: String(person.name),
+                    role: person.role,
+                  },
+                  actor: { id, role: person.role, managedTeamIds },
+                };
+              },
+            }
+          : directory,
+        {
+          workspaceAllowed: () => true,
+          secureCookies: false,
+        },
       ),
+      registry: createRegistry(store, { now: () => clock, nextPovId }),
+      integrations: createWorkspaceSources(
+        db,
+        { sourceMode: "offline" },
+        { now: () => at },
+      ),
+      reporting: createReporting(reportingStore(db)),
+      sourceMode: "offline",
     }).listen(0, "127.0.0.1");
     await once(server, "listening");
     const address = server.address();
@@ -119,6 +163,9 @@ async function start(t: TestContext, nextPovId?: () => string) {
     request,
     select,
     db: () => db,
+    time: (next: string) => {
+      clock = next;
+    },
     restart: async () => {
       await stop();
       await boot();
@@ -175,6 +222,13 @@ test("the seeded Lantern retains its ID through staffing, Eval Instance replay, 
   const before = await request<PovDetail>(route, 200);
   assert.equal(before.row.primeSeName, null);
   assert.deepEqual(
+    before.staffing?.candidates,
+    before.staffing?.teams.find(
+      ({ id }) => id === before.staffing?.currentTeamId,
+    )?.candidates,
+  );
+  assert.ok(before.staffing?.candidates.some(({ id }) => id === "fixture-se"));
+  assert.deepEqual(
     before.products.map(({ id }) => id),
     ["moveworks"],
   );
@@ -192,22 +246,35 @@ test("the seeded Lantern retains its ID through staffing, Eval Instance replay, 
   await select("fixture-admin");
   assert.equal((await hit("/integrations")).status, 200);
   assert.equal((await hit("/settings")).status, 200);
-  const first = await request(
+  const first = await request<IntegrationSourcesView>(
     "/integrations/eval-instances/sync",
     200,
     "POST",
     {},
   );
-  assert.deepEqual(first, {
-    seedAnchor: "2026-06-15",
-    revision: 1,
-    requestCount: 1,
-    instanceCount: 1,
-    lastSuccessfulSyncAt: at,
-  });
-  assert.deepEqual(
-    await request("/integrations/eval-instances/sync", 200, "POST", {}),
-    first,
+  const countEval = ({
+    seedAnchor,
+    revision,
+    requestCount,
+    instanceCount,
+  }: IntegrationSourcesView) => [
+    seedAnchor,
+    revision,
+    requestCount,
+    instanceCount,
+  ];
+  assert.deepEqual(countEval(first), ["2026-06-15", 1, 1, 1]);
+  const replay = await request<IntegrationSourcesView>(
+    "/integrations/eval-instances/sync",
+    200,
+    "POST",
+    {},
+  );
+  assert.deepEqual(countEval(replay), countEval(first));
+  assert.equal(
+    replay.sources.find(({ source }) => source === "eval_instances")
+      ?.lastSuccessfulSyncAt,
+    at,
   );
   const index = await request<RegistryIndex>("/povs", 200);
   assert.deepEqual(
@@ -257,6 +324,10 @@ test("the seeded Lantern retains its ID through staffing, Eval Instance replay, 
     "pending",
   );
   assert.equal(closed.closure?.snapshot.evidence?.criteriaResults.length, 1);
+  assert.equal(
+    closed.closure?.snapshot.evidence?.supportingNotes,
+    completed.rationale,
+  );
   await request(`${route}/closure`, 403, "POST", completed);
   assert.equal(
     app
@@ -273,7 +344,12 @@ test("the seeded Lantern retains its ID through staffing, Eval Instance replay, 
       )
       .all(povId)
       .map(({ kind }) => kind),
-    ["environment_linked", "pov_closed", "staffing_changed"],
+    [
+      "environment_linked",
+      "eval_instance_accepted",
+      "pov_closed",
+      "staffing_changed",
+    ],
   );
   assert.deepEqual(
     app
@@ -366,5 +442,373 @@ test("one normally registered POV can traverse all four steps on isolated inject
   assert.equal(
     app.db().prepare("SELECT COUNT(*) AS total FROM povs").get()?.total,
     1,
+  );
+});
+
+test("contributors have revocable evaluation access and only their own dated effort", async (t) => {
+  const app = await start(t, undefined, true);
+  const { request, select } = app;
+  const db = app.db();
+  const riley = "fixture-se";
+  const devon = "fixture-se-observatory";
+  const jordan = "fixture-se-collab";
+  const dispatch = "fixture-team-dispatch";
+  const observatory = "fixture-team-observatory";
+  const effort = `${route}/effort/2026-06-12`;
+  const membership = (id: string) => `${route}/contributors/${id}`;
+  db.prepare(
+    "INSERT INTO people(id,name,role,team_id) VALUES (?, 'Jordan Lark', 'se', NULL)",
+  ).run(jordan);
+
+  await select("fixture-manager");
+  assert.equal((await app.hit("/team-workspace")).status, 200);
+  await request(`${route}/staffing`, 200, "PUT", { primeSeId: riley });
+  await request(`${route}/staffing`, 403, "PUT", {
+    primeSeId: devon,
+    teamId: observatory,
+  });
+  await request(membership(riley), 400, "PUT", { kind: "collaborator" });
+  db.exec(`CREATE TRIGGER deny_contributor_audit BEFORE INSERT ON activity_events WHEN NEW.kind = 'contributor_changed'
+    BEGIN SELECT RAISE(ABORT, 'fixture rollback'); END`);
+  await request(membership(devon), 500, "PUT", { kind: "servicenow_se" });
+  assert.equal(
+    db.prepare("SELECT COUNT(*) AS total FROM pov_contributors").get()?.total,
+    0,
+  );
+  db.exec("DROP TRIGGER deny_contributor_audit");
+  await request(membership(devon), 200, "PUT", { kind: "servicenow_se" });
+  await request(membership(devon), 200, "PUT", { kind: "servicenow_se" });
+  await request(membership(jordan), 200, "PUT", { kind: "collaborator" });
+  assert.equal(
+    db
+      .prepare(
+        "SELECT COUNT(*) AS total FROM activity_events WHERE kind = 'contributor_changed'",
+      )
+      .get()?.total,
+    2,
+  );
+  await request(effort, 403, "PUT", { minutes: 60, seId: riley });
+
+  await select(riley);
+  await request(effort, 200, "PUT", { minutes: 60 });
+  await select(devon);
+  assert.equal((await app.hit("/team-workspace")).status, 403);
+  await request("/workspaces/team", 403);
+  const participant = await request<PovDetail>(route, 200);
+  assert.equal(participant.access, "participation");
+  await request(`${route}/sources`, 403);
+  assert.ok(participant.criteria.length);
+  assert.ok(participant.scope);
+  assert.equal(participant.commercial, null);
+  for (const field of [
+    participant.environments,
+    participant.activity,
+    participant.effort,
+    participant.closureOutcomes,
+  ])
+    assert.deepEqual(field, []);
+  assert.equal(participant.staffing, null);
+  assert.equal(participant.executionEditor, null);
+  const mine = await request<OperationsWorkspace>("/workspaces/my", 200);
+  assert.deepEqual(mine.owned, []);
+  assert.deepEqual(
+    mine.collaborating.map(({ povId }) => povId),
+    [povId],
+  );
+  await request(effort, 403, "PUT", { minutes: 90, seId: riley });
+  await request(effort, 400, "PUT", { minutes: -10 });
+  await request(`${route}/effort/2026-02-30`, 400, "PUT", { minutes: 90 });
+  await request(`${route}/staffing`, 403, "PUT", { primeSeId: riley });
+  await request(membership(jordan), 403, "PUT", { kind: null });
+  await request(`${route}/closure`, 403, "POST", completed);
+  await request(`${route}/risk`, 403, "PUT", { reason: "Not authorized" });
+  const logged = await request<PovDetail>(effort, 200, "PUT", { minutes: 90 });
+  const original = logged.effort[0];
+  assert.equal(original?.contributorTeamId, observatory);
+  db.prepare("UPDATE people SET team_id = ? WHERE id = ?").run(dispatch, devon);
+  app.time("2026-06-17T12:00:00.000Z");
+  db.exec(`CREATE TRIGGER deny_effort_audit BEFORE INSERT ON activity_events WHEN NEW.kind = 'effort_saved'
+    BEGIN SELECT RAISE(ABORT, 'fixture rollback'); END`);
+  await request(effort, 500, "PUT", { minutes: 120 });
+  assert.equal((await request<PovDetail>(route, 200)).effort[0]?.minutes, 90);
+  db.exec("DROP TRIGGER deny_effort_audit");
+  const corrected = await request<PovDetail>(effort, 200, "PUT", {
+    minutes: 120,
+    contributorTeamId: dispatch,
+  });
+  assert.equal(corrected.effort[0]?.id, original?.id);
+  assert.equal(corrected.effort[0]?.contributorTeamId, observatory);
+  assert.equal(corrected.effort[0]?.createdAt, original?.createdAt);
+  assert.equal(corrected.effort[0]?.minutes, 120);
+  await select(jordan);
+  const unmapped = await request<PovDetail>(effort, 200, "PUT", { minutes: 0 });
+  assert.equal(unmapped.effort[0]?.contributorTeamId, null);
+  await select("fixture-manager");
+  assert.deepEqual(
+    (await request<OperationsWorkspace>("/workspaces/team", 200)).effort.map(
+      ({ minutes }) => minutes,
+    ),
+    [60],
+  );
+  await request(membership(devon), 200, "PUT", { kind: null });
+  await select(devon);
+  await request(route, 404);
+  await request(effort, 404, "PUT", { minutes: 121 });
+  const after = await request<OperationsWorkspace>("/workspaces/my", 200);
+  assert.deepEqual(after.collaborating, []);
+  assert.deepEqual(
+    after.effort.map(
+      ({ id, minutes, currentDetailVisible, povId, povName }) => [
+        id,
+        minutes,
+        currentDetailVisible,
+        povId,
+        povName,
+      ],
+    ),
+    [[original?.id, 120, false, null, "Historical entry"]],
+  );
+  await select("fixture-executive");
+  const team = await request<OperationsWorkspace>("/workspaces/team", 200);
+  assert.equal(
+    team.effort.reduce((total, { minutes }) => total + minutes, 0),
+    180,
+  );
+  assert.equal(team.team.length, 1);
+  assert.equal(
+    db.prepare("SELECT COUNT(*) AS total FROM pov_contributors").get()?.total,
+    1,
+  );
+
+  await select(riley);
+  const closed = (
+    await request<PovDetail>(`${route}/closure`, 200, "POST", completed)
+  ).closure;
+  await select(jordan);
+  assert.equal((await request<PovDetail>(route, 200)).access, "participation");
+  await request(membership(jordan), 403, "PUT", { kind: null });
+  db.exec(`
+    INSERT INTO people(id, name, role, team_id) VALUES ('fixture-other-manager', 'Parker Holt', 'manager', 'fixture-team-observatory');
+    INSERT INTO team_managers(team_id, manager_id) VALUES ('fixture-team-observatory', 'fixture-other-manager');
+  `);
+  await select("fixture-other-manager");
+  await request(membership(jordan), 404, "PUT", { kind: null });
+  await select("fixture-manager");
+  await request(membership(jordan), 403, "PUT", { kind: "servicenow_se" });
+  await request(membership(devon), 403, "PUT", { kind: "collaborator" });
+  const removed = await request<PovDetail>(membership(jordan), 200, "PUT", {
+    kind: null,
+  });
+  assert.deepEqual(removed.closure, closed);
+  assert.equal(
+    removed.activity.filter(({ kind }) => kind === "contributor_changed")
+      .length,
+    4,
+  );
+  await select(jordan);
+  await request(route, 404);
+  await request(effort, 404, "PUT", { minutes: 1 });
+  assert.equal(
+    (await request<OperationsWorkspace>("/workspaces/my", 200)).effort[0]
+      ?.minutes,
+    0,
+  );
+});
+
+test("cancellation before assignment is team-only and reassignment freezes closure credit", async (t) => {
+  const ids = [
+    "test-registry-never-assigned",
+    "test-registry-previously-assigned",
+  ];
+  const app = await start(t, () => ids.shift() ?? "unexpected", true);
+  const db = app.db();
+  const { request, select } = app;
+  const dispatch = "fixture-team-dispatch";
+  const observatory = "fixture-team-observatory";
+  const cancelled = {
+    outcome: "cancelled",
+    completedOn: "2026-06-12",
+    rationale: "Fictional customer withdrew",
+  };
+  db.prepare(
+    "DELETE FROM synthetic_org_mappings WHERE field = 'prime_se_id' AND opportunity_id = ?",
+  ).run(FIXTURE_KEYS.opportunities.planned);
+  db.exec(`
+    INSERT INTO people(id, name, role, team_id) VALUES ('fixture-other-manager', 'Parker Holt', 'manager', 'fixture-team-observatory');
+    INSERT INTO team_managers(team_id, manager_id) VALUES ('fixture-team-observatory', 'fixture-other-manager');
+  `);
+  await select("fixture-se");
+  const create = async (name: string) =>
+    (
+      await request<{ povId: string }>("/povs", 201, "POST", {
+        name,
+        type: "labs",
+        opportunityId: FIXTURE_KEYS.opportunities.planned,
+      })
+    ).povId;
+  const never = await create("Never staffed");
+  const past = await create("Previously staffed");
+  await select("fixture-other-manager");
+  await request(`/povs/${never}/closure`, 404, "POST", cancelled);
+  await select("fixture-manager");
+  await request(`/povs/${never}/closure`, 403, "POST", completed);
+  const ended = await request<PovDetail>(
+    `/povs/${never}/closure`,
+    200,
+    "POST",
+    cancelled,
+  );
+  assert.equal(ended.closure?.snapshot.accountableSeId, null);
+  assert.equal(ended.closure?.snapshot.teamId, dispatch);
+  await request(`/povs/${past}/staffing`, 200, "PUT", {
+    primeSeId: "fixture-se",
+  });
+  await request(`/povs/${past}/staffing`, 200, "PUT", { primeSeId: null });
+  await request(`/povs/${past}/closure`, 403, "POST", cancelled);
+  assert.equal(
+    (await request<PovDetail>(`/povs/${past}`, 200)).row.teamName,
+    "Dispatch SE",
+  );
+  await request(`/povs/${past}/staffing`, 403, "PUT", {
+    primeSeId: "fixture-se-observatory",
+    teamId: observatory,
+  });
+  await select("fixture-admin");
+  const moved = await request<PovDetail>(`/povs/${past}/staffing`, 200, "PUT", {
+    primeSeId: "fixture-se-observatory",
+    teamId: observatory,
+  });
+  const event = moved.activity.find(({ kind }) => kind === "staffing_changed");
+  assert.equal(event?.actorId, "fixture-admin");
+  assert.equal(event?.occurredAt, at);
+  assert.deepEqual(event?.before, {
+    teamId: dispatch,
+    primeSeId: null,
+    assignmentOrigin: "local",
+  });
+  assert.deepEqual(event?.after, {
+    teamId: observatory,
+    primeSeId: "fixture-se-observatory",
+    assignmentOrigin: "local",
+  });
+  await select("fixture-manager");
+  await request(`/povs/${past}`, 404);
+  await select("fixture-se-observatory");
+  const snapshot = (
+    await request<PovDetail>(`/povs/${past}/closure`, 200, "POST", completed)
+  ).closure?.snapshot;
+  assert.equal(snapshot?.completedOn, "2026-06-10");
+  assert.equal(snapshot?.accountableSeId, "fixture-se-observatory");
+  assert.equal(snapshot?.teamId, observatory);
+  await select("fixture-admin");
+  await request(`/povs/${past}/staffing`, 403, "PUT", {
+    primeSeId: "fixture-se",
+    teamId: dispatch,
+  });
+  assert.deepEqual(
+    (await request<PovDetail>(`/povs/${past}`, 200)).closure?.snapshot,
+    snapshot,
+  );
+});
+
+test("execution stays separate from provisioning and notification occurrences follow rule state", async (t) => {
+  const app = await start(t);
+  const { request, select } = app;
+  const alerts = () => request<RegistryNotification[]>("/notifications", 200);
+  await request("/notifications", 401);
+  await select("fixture-manager");
+  const initial = await alerts();
+  assert.equal(initial.length, 1);
+  assert.equal(initial[0]?.severity, "high");
+  const unassigned = initial[0]?.id;
+  assert.ok(unassigned);
+  assert.deepEqual(await alerts(), initial);
+  await request(`${route}/staffing`, 200, "PUT", { primeSeId: "fixture-se" });
+  assert.ok((await alerts()).find(({ id }) => id === unassigned)?.resolvedAt);
+  await select("fixture-se");
+  const execution = {
+    name: "Lantern Dispatch evaluation",
+    lifecycle: "active",
+    productIds: [],
+    criteria: [],
+    targetCompletionOn: "2026-06-19",
+  };
+  await request(`${route}/execution`, 400, "PUT", execution);
+  const started = await request<PovDetail>(`${route}/execution`, 200, "PUT", {
+    ...execution,
+    actualStartOn: "2026-06-12",
+  });
+  assert.deepEqual(
+    started.products.map(({ id }) => id),
+    ["moveworks"],
+  );
+  assert.equal(started.row.lifecycle, "active");
+  assert.equal(started.row.health, "at_risk");
+  assert.equal(started.row.reconciliation, "incomplete");
+  assert.deepEqual(started.environments, []);
+  assert.equal(
+    (await alerts()).filter(({ resolvedAt }) => !resolvedAt).length,
+    3,
+  );
+  await request(`${route}/risk`, 200, "PUT", {
+    reason: "Fictional sponsor escalation",
+  });
+  await select("fixture-manager");
+  const manual = (await alerts()).find(
+    ({ reason }) => reason === "Fictional sponsor escalation",
+  );
+  assert.ok(manual);
+  const update = `/notifications/${manual.id}`;
+  await select("fixture-executive");
+  await request(update, 403, "PUT", { action: "acknowledge" });
+  await select("fixture-manager");
+  assert.equal(
+    (
+      await request<RegistryNotification[]>(update, 200, "PUT", {
+        action: "acknowledge",
+      })
+    ).find(({ id }) => id === manual.id)?.acknowledgedAt,
+    at,
+  );
+  const acknowledged = await alerts();
+  assert.deepEqual(await alerts(), acknowledged);
+  await app.restart();
+  await select("fixture-manager");
+  assert.deepEqual(await alerts(), acknowledged);
+  await request(update, 200, "PUT", {
+    action: "resolve",
+    reason: "Agency notified",
+  });
+  assert.equal(
+    (await alerts()).filter(({ reason }) => reason === manual.reason).length,
+    1,
+  );
+  await select("fixture-se");
+  assert.equal((await request<PovDetail>(route, 200)).row.health, "at_risk");
+  await request(`${route}/risk`, 200, "PUT", {
+    reason: "Fictional sponsor escalation, additional evidence",
+  });
+  await select("fixture-manager");
+  const distinct = (await alerts()).find(
+    ({ reason, resolvedAt }) =>
+      reason.includes("additional evidence") && !resolvedAt,
+  );
+  assert.ok(distinct && distinct.id !== manual.id && !distinct.acknowledgedAt);
+  await select("fixture-se");
+  await request(`${route}/risk`, 200, "PUT", { reason: null });
+  await select("fixture-manager");
+  assert.ok((await alerts()).find(({ id }) => id === distinct.id)?.resolvedAt);
+  await request("/settings/risk-rules/due_soon", 403, "PUT", {});
+  await select("fixture-admin");
+  await request("/settings/risk-rules/due_soon", 200, "PUT", {
+    enabled: false,
+    severity: "medium",
+    threshold: 5,
+    routing: ["prime_se"],
+  });
+  assert.ok(
+    (await alerts())
+      .filter(({ reason }) => reason.startsWith("Target completion"))
+      .every(({ resolvedAt }) => resolvedAt),
   );
 });

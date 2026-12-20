@@ -23,6 +23,7 @@ export type PersonaDirectory = {
 type Options = {
   workspaceAllowed(request: Request): boolean;
   secureCookies: boolean;
+  sessionScope?: (request: Request) => string | undefined;
   now?: () => number;
 };
 
@@ -53,7 +54,10 @@ export function createPersonaSessions(
   options: Options,
 ) {
   const now = options.now ?? Date.now;
-  const sessions = new Map<string, { personaId: string; expires: number }>();
+  const sessions = new Map<
+    string,
+    { personaId: string; expires: number; scope: string | undefined }
+  >();
   const router = Router();
 
   function current(request: Request): Persona | undefined {
@@ -62,6 +66,8 @@ export function createPersonaSessions(
     if (!token) return undefined;
     const session = sessions.get(token);
     if (!session) return undefined;
+    if (options.sessionScope && session.scope !== options.sessionScope(request))
+      return undefined;
     const persona =
       session.expires > now() ? directory.find(session.personaId) : undefined;
     if (!persona) sessions.delete(token);
@@ -128,6 +134,7 @@ export function createPersonaSessions(
       sessions.set(token, {
         personaId: persona.actor.id,
         expires: timestamp + durationMs,
+        scope: options.sessionScope?.(request),
       });
       response.cookie(cookieName, token, {
         httpOnly: true,
@@ -151,5 +158,9 @@ export function createPersonaSessions(
   };
   router.use(jsonError);
 
-  return { router, actor: (request: Request) => current(request)?.actor };
+  return {
+    router,
+    workspaceAllowed: options.workspaceAllowed,
+    actor: (request: Request) => current(request)?.actor,
+  };
 }

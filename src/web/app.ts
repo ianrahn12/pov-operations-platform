@@ -6,6 +6,7 @@ import { isAdministrator } from "../authorization/policy.ts";
 import type { BootstrapInfo } from "../contracts/bootstrap.ts";
 import { isDatabaseReady, readDatabaseInitializedAt } from "../db/database.ts";
 import { type Workspace, workspaceRouter } from "./workspace.ts";
+import type { DemoAccess } from "./demo-access.ts";
 
 export function createApp(
   database: DatabaseSync,
@@ -13,6 +14,7 @@ export function createApp(
     new URL("../../dist/client", import.meta.url),
   ),
   workspace?: Workspace,
+  demoAccess?: DemoAccess,
 ): Express {
   const app = express();
   app.disable("x-powered-by");
@@ -23,6 +25,15 @@ export function createApp(
     response
       .status(ready ? 200 : 503)
       .json({ status: ready ? "ok" : "unavailable" });
+  });
+  if (demoAccess) {
+    app.set("trust proxy", 1);
+    app.use(demoAccess.router);
+  }
+  app.get("/api/access", (_request, response) => {
+    response
+      .set("Cache-Control", "no-store")
+      .json({ sharedSignIn: Boolean(demoAccess) });
   });
 
   app.get("/api/bootstrap", (_request, response) => {
@@ -63,7 +74,30 @@ export function createApp(
   };
   app.get(["/", "/status"], sendClient);
   if (workspace) {
-    app.get(["/povs", "/povs/:id"], sendClient);
+    const workspacePage: RequestHandler = (request, response, next) => {
+      response.set("Cache-Control", "no-store");
+      if (!workspace.sessions.workspaceAllowed(request)) {
+        response.status(401).type("text").send("Workspace sign-in required");
+        return;
+      }
+      sendClient(request, response, next);
+    };
+    app.get(
+      ["/povs", "/povs/:id", "/my-workspace", "/notifications", "/reporting"],
+      workspacePage,
+    );
+    app.get("/team-workspace", (request, response, next) => {
+      response.set("Cache-Control", "no-store");
+      const actor = workspace.sessions.actor(request);
+      if (actor?.role !== "manager" && actor?.role !== "executive") {
+        response
+          .status(actor ? 403 : 401)
+          .type("text")
+          .send("Team workspace is not available to this persona.");
+        return;
+      }
+      workspacePage(request, response, next);
+    });
     app.get(["/integrations", "/settings"], (request, response, next) => {
       response.set("Cache-Control", "no-store");
       const actor = workspace.sessions.actor(request);
@@ -78,7 +112,7 @@ export function createApp(
           );
         return;
       }
-      sendClient(request, response, next);
+      workspacePage(request, response, next);
     });
   }
   app.use((_request, response) => {

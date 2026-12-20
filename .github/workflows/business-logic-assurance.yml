@@ -1,0 +1,96 @@
+name: Business Logic Assurance
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deterministic:
+    if: >-
+      github.repository == 'ianrahn12/pov-operations-platform' &&
+      github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      SOURCE_MODE: offline
+    outputs:
+      passed: ${{ steps.fixtures.outputs.passed }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+      - name: Install locked application dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check sanitized report handling
+        run: node --test scripts/assurance-report.test.mjs
+      - name: Run offline fixture and mocked adapter tests
+        id: fixtures
+        shell: bash
+        run: |
+          npm test | tee "$RUNNER_TEMP/assurance-tests.tap"
+          passed="$(awk '/^# pass [0-9]+$/ { count = $3 } END { print count }' "$RUNNER_TEMP/assurance-tests.tap")"
+          [[ "$passed" =~ ^[1-9][0-9]*$ ]]
+          printf 'passed=%s\n' "$passed" >> "$GITHUB_OUTPUT"
+
+  assurance:
+    needs: deterministic
+    if: >-
+      github.repository == 'ianrahn12/pov-operations-platform' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      needs.deterministic.result == 'success'
+    environment: trusted-business-logic-assurance
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      FACTORY_DROID_AUTO_UPDATE_ENABLED: 'false'
+      FACTORY_DISABLE_KEYRING: 'true'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+      - name: Install and verify the locked Droid CLI without credentials
+        working-directory: tools/assurance-cli
+        shell: bash
+        run: |
+          npm ci --include=optional --ignore-scripts --no-audit --no-fund
+          expected="$(node -p 'require("./package.json").dependencies["@factory/cli"]')"
+          version="$(./node_modules/.bin/droid --version)"
+          [[ "$version" == "$expected" ]]
+          printf 'ASSURANCE_CLI_VERSION=%s\n' "$version" >> "$GITHUB_ENV"
+          ./node_modules/.bin/droid exec --help > "$RUNNER_TEMP/assurance-cli-help.txt"
+          for flag in --require-folder-trust --no-cloud-sync --no-telemetry --only-tools --settings --file --cwd; do
+            grep -Fq -- "$flag" "$RUNNER_TEMP/assurance-cli-help.txt"
+          done
+      - name: Prepare the exact synthetic evidence snapshot
+        shell: bash
+        env:
+          PASSED_TESTS: ${{ needs.deterministic.outputs.passed }}
+        run: bash scripts/prepare-assurance.sh
+      - name: Run read-only Droid assurance
+        shell: bash
+        timeout-minutes: 7
+        env:
+          FACTORY_API_KEY: ${{ secrets.POV_ASSURANCE_FACTORY_API_KEY }}
+        run: |
+          set +e
+          node scripts/run-assurance.mjs \
+            > "$ASSURANCE_HOME/result.json" 2> "$ASSURANCE_HOME/droid.stderr"
+          result=$?
+          printf 'ASSURANCE_DROID_EXIT=%s\n' "$result" >> "$GITHUB_ENV"
+          exit "$result"
+      - name: Record only sanitized evidence
+        if: ${{ always() && env.ASSURANCE_DROID_EXIT != '' }}
+        shell: bash
+        env:
+          PASSED_TESTS: ${{ needs.deterministic.outputs.passed }}
+        run: node scripts/assurance-report.mjs >> "$GITHUB_STEP_SUMMARY"
