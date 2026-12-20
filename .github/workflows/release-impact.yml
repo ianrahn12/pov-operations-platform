@@ -1,0 +1,79 @@
+name: Release Impact Assessment
+
+on:
+  workflow_run:
+    workflows: [Readiness CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  assess:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FACTORY_DROID_AUTO_UPDATE_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+      - name: Install existing pinned Droid CLI
+        working-directory: tools/assurance-cli
+        run: npm ci --include=optional --ignore-scripts --no-audit --no-fund
+      - name: Assemble bounded assessment prompt
+        shell: bash
+        env:
+          CI_RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          set -euo pipefail
+          git diff --no-ext-diff --no-textconv --no-color HEAD^..HEAD > "$RUNNER_TEMP/release-impact.diff"
+          git log -1 --format=%B > "$RUNNER_TEMP/release-impact.commit"
+          {
+            cat docs/qa/release-impact.md
+            printf '\n## Run context\nTrigger: %s\n' "$GITHUB_EVENT_NAME"
+            if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+              printf 'Readiness CI passed.\nCI run: %s\n' "$CI_RUN_URL"
+            else
+              printf 'Manual rehearsal. No source CI result supplied; do not claim CI passed.\n'
+            fi
+            printf '\n<commit-message-data>\n'
+            head -c 4000 "$RUNNER_TEMP/release-impact.commit"
+            printf '\n</commit-message-data>\n\n<diff-data>\n'
+            head -c 60000 "$RUNNER_TEMP/release-impact.diff"
+            printf '\n</diff-data>\n'
+            if (( $(wc -c < "$RUNNER_TEMP/release-impact.diff") > 60000 )); then
+              printf '\nDiff truncated at 60000 bytes; report this limit and inspect relevant files if needed.\n'
+            fi
+          } > "$RUNNER_TEMP/release-impact.prompt.md"
+      - name: Run read-only impact assessment
+        shell: bash
+        timeout-minutes: 7
+        env:
+          FACTORY_API_KEY: ${{ secrets.FACTORY_API_KEY }}
+        run: |
+          set -euo pipefail
+          [[ -n "$FACTORY_API_KEY" ]]
+          mkdir -p "$RUNNER_TEMP/release-impact-home"
+          HOME="$RUNNER_TEMP/release-impact-home" \
+            tools/assurance-cli/node_modules/.bin/droid exec \
+            --require-folder-trust --only-tools Read,Glob,Grep \
+            --output-format text --file "$RUNNER_TEMP/release-impact.prompt.md" \
+            > "$RUNNER_TEMP/release-impact-report.md" \
+            2> "$RUNNER_TEMP/release-impact-error.txt"
+          [[ -s "$RUNNER_TEMP/release-impact-report.md" ]]
+          cat "$RUNNER_TEMP/release-impact-report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Note assessment failure
+        if: failure()
+        run: printf '## Release impact assessment\nAssessment did not complete. No impact report is available.\n' >> "$GITHUB_STEP_SUMMARY"
