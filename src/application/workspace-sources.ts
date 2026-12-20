@@ -593,6 +593,7 @@ export function createWorkspaceSources(
       const state = workspaceState(database);
       writeTransaction(database, () => {
         database.exec(`
+          DELETE FROM app_metadata WHERE key = 'compact_demo_setup';
           DELETE FROM notifications;
           DELETE FROM risk_rules;
           DELETE FROM link_decisions;
