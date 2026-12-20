@@ -204,11 +204,26 @@ export function createPlanWorkspaces(
         povId
       )
         throw new WorkspaceError(409, "plan_not_linked");
+      const scope = plan.scope?.trim() || null;
+      const criteria = (plan.criteria ?? []).map((c) => ({
+        text: c.text.trim(),
+        target: c.target?.trim() || null,
+        mandatory: c.mandatory ?? false,
+        result: c.result?.trim() || null,
+        evidence: c.evidence?.trim() || null,
+      }));
+      if (
+        criteria.length > 50 ||
+        criteria.some((c) => !c.text.trim() || c.text.length > 1500) ||
+        (plan.scope?.length ?? 0) > 1500
+      )
+        throw new WorkspaceError(409, "plan_content_not_editable");
+      const criteriaJson = JSON.stringify(criteria);
       const applied = db
         .prepare(
-          "SELECT 1 FROM plan_applications WHERE pov_id = ? AND external_id = ? AND revision IS ?",
+          "SELECT 1 FROM plan_applications WHERE pov_id = ? AND external_id = ? AND revision IS ? AND scope IS ? AND criteria_json = ?",
         )
-        .get(povId, externalId, input.expectedRevision);
+        .get(povId, externalId, input.expectedRevision, scope, criteriaJson);
       // A replay must never restore imported content over later manual edits.
       if (applied) return { status: "unchanged" };
       const before = snapshot(povId);
@@ -229,23 +244,10 @@ export function createPlanWorkspaces(
           : before.scope !== null || before.criteria.length !== 0
       )
         throw new WorkspaceError(409, "manual_plan_content_conflict");
-      const criteria = (plan.criteria ?? []).map((c) => ({
-        text: c.text,
-        target: c.target ?? null,
-        mandatory: c.mandatory ?? false,
-        result: c.result ?? null,
-        evidence: c.evidence ?? null,
-      }));
-      if (
-        criteria.length > 50 ||
-        criteria.some((c) => !c.text.trim() || c.text.length > 1500) ||
-        (plan.scope?.length ?? 0) > 1500
-      )
-        throw new WorkspaceError(409, "plan_content_not_editable");
       const at = now();
       db.prepare(
         "UPDATE povs SET scope = ?, meaningful_updated_at = ?, updated_at = ? WHERE id = ?",
-      ).run(plan.scope ?? null, at, at, povId);
+      ).run(scope, at, at, povId);
       db.prepare("DELETE FROM success_criteria WHERE pov_id = ?").run(povId);
       const add = db.prepare(
         "INSERT INTO success_criteria(id, pov_id, text, target, mandatory, result, evidence, position, source_plan_id, source_revision, source_criterion_id, source_position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -273,8 +275,8 @@ export function createPlanWorkspaces(
         povId,
         externalId,
         plan.revision ?? null,
-        plan.scope ?? null,
-        JSON.stringify(criteria),
+        scope,
+        criteriaJson,
         actor.id,
         at,
         why,
@@ -286,7 +288,7 @@ export function createPlanWorkspaces(
         before,
         {
           revision: plan.revision ?? null,
-          scope: plan.scope ?? null,
+          scope: scope,
           criteria: (plan.criteria ?? []).map((c, position) => ({
             ...c,
             position,

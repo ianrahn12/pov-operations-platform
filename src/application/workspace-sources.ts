@@ -270,25 +270,33 @@ export function createWorkspaceSources(
   }
 
   function stableEvalFeed(records: readonly SourceRecord[]) {
-    const accepted = store.all("eval_instances");
-    const requests = new Set(
-      accepted
-        .filter((record) => record.kind === "eval_request")
-        .map((record) => record.key.externalId),
+    const retired = new Map(
+      store
+        .all("eval_instances")
+        .flatMap((record) =>
+          record.kind === "eval_instance" && record.status === "retired"
+            ? [[record.key.externalId, record] as const]
+            : [],
+        ),
     );
-    if (!requests.size) return records;
-    const keys = new Set(accepted.map((record) => record.key.externalId));
-    // Accepted retirement/replacement facts win over the generated baseline.
-    // Only missing members of an existing request may arrive on a normal sync.
-    return [
-      ...accepted,
-      ...records.filter(
-        (record) =>
-          record.kind === "eval_instance" &&
-          requests.has(record.requestKey.externalId) &&
-          !keys.has(record.key.externalId),
-      ),
-    ];
+    // Missing replacements remain stored. A baseline may update relationships
+    // and other current facts, but cannot resurrect an accepted retired member.
+    return records.map((record) => {
+      const prior = retired.get(record.key.externalId);
+      return record.kind === "eval_instance" && prior
+        ? {
+            ...record,
+            status: prior.status,
+            retiredOn: prior.retiredOn,
+            ...(record.status !== "retired"
+              ? {
+                  revision: prior.revision,
+                  provisionedOn: prior.provisionedOn,
+                }
+              : {}),
+          }
+        : record;
+    });
   }
 
   async function sync(
@@ -713,10 +721,6 @@ export function createWorkspaceSources(
           DELETE FROM products WHERE id <> 'moveworks';
           DELETE FROM synthetic_org_mappings;
           UPDATE opportunities SET prime_se_id = NULL, team_id = NULL;
-          DELETE FROM team_managers;
-          DELETE FROM people WHERE NOT EXISTS (SELECT 1 FROM activity_events WHERE actor_id = people.id);
-          DELETE FROM teams WHERE NOT EXISTS (SELECT 1 FROM people WHERE team_id = teams.id);
-          DELETE FROM org_scopes WHERE NOT EXISTS (SELECT 1 FROM teams WHERE org_scope_id = org_scopes.id);
           DELETE FROM eval_instances;
           DELETE FROM eval_requests;
           DELETE FROM labs_grants;
@@ -727,6 +731,10 @@ export function createWorkspaceSources(
         `);
         if (baseline) {
           database.exec(`
+            DELETE FROM team_managers;
+            DELETE FROM people WHERE NOT EXISTS (SELECT 1 FROM activity_events WHERE actor_id = people.id);
+            DELETE FROM teams WHERE NOT EXISTS (SELECT 1 FROM people WHERE team_id = teams.id);
+            DELETE FROM org_scopes WHERE NOT EXISTS (SELECT 1 FROM teams WHERE org_scope_id = org_scopes.id);
             DELETE FROM source_sync_state;
             DELETE FROM sync_runs;
             DELETE FROM source_records;
@@ -735,7 +743,6 @@ export function createWorkspaceSources(
           `);
           seedOfflineFixtureBaseline(database, baseline);
         } else {
-          seedSourcePersonas(database);
           if (mappings) applyHybridMappingsInTransaction(database, mappings);
           if (cohort && mappings) {
             populatePlanBackedWorkspace(database, actor, mappings, {

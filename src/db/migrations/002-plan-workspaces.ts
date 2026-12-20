@@ -18,14 +18,4 @@ export const migration002 = `
     FOREIGN KEY (source_system, external_id) REFERENCES source_records(source_system, external_id)
   ) STRICT;
   CREATE UNIQUE INDEX plan_application_revision ON plan_applications(pov_id, external_id, json_array(revision));
-  UPDATE teams SET name = 'AMS Solutions Engineering' WHERE id = 'fixture-team-dispatch';
-  UPDATE teams SET name = 'International Solutions Engineering' WHERE id = 'fixture-team-observatory';
-  INSERT INTO people(id, name, role, team_id, practice)
-    SELECT 'practice-foundry-ams', 'Quinn Vale', 'se', id, 'AI Foundry' FROM teams WHERE id = 'fixture-team-dispatch';
-  INSERT INTO people(id, name, role, team_id, practice)
-    SELECT 'practice-foundry-international', 'Rowan Lake', 'se', id, 'AI Foundry' FROM teams WHERE id = 'fixture-team-observatory';
-  INSERT INTO people(id, name, role, team_id, practice)
-    SELECT 'practice-core-ams', 'Sage Linden', 'se', id, 'Core SE' FROM teams WHERE id = 'fixture-team-dispatch';
-  INSERT INTO people(id, name, role, team_id, practice)
-    SELECT 'practice-core-international', 'Ellis Cove', 'se', id, 'Core SE' FROM teams WHERE id = 'fixture-team-observatory';
 `;

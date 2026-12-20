@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { populatePlanBackedWorkspace } from "../src/application/plan-backed-population.ts";
 import type { HybridMappingSet } from "../src/application/hybrid-mappings.ts";
@@ -21,12 +25,12 @@ const admin = {
   role: "admin" as const,
   managedTeamIds: [],
 };
-async function baseline() {
-  const db = openDatabase(":memory:", "hybrid");
+async function baseline(path = ":memory:") {
+  const db = openDatabase(path, "hybrid");
   await initializeSourceWorkspace(db);
   const mappings = JSON.parse(
     readFileSync(
-      new URL("../config/hybrid-staffing.json", import.meta.url),
+      new URL("../config/plan-backed-staffing.json", import.meta.url),
       "utf8",
     ),
   ) as HybridMappingSet;
@@ -386,6 +390,14 @@ test("late cohort failure rolls back local operations and preserves accepted sou
   db.exec(
     "CREATE TRIGGER reject_closure BEFORE INSERT ON pov_closures BEGIN SELECT RAISE(ABORT,'injected_failure'); END",
   );
+  const directory = JSON.stringify({
+    people: db.prepare("SELECT * FROM people ORDER BY id").all(),
+    teams: db.prepare("SELECT * FROM teams ORDER BY id").all(),
+    metadata: db.prepare("SELECT * FROM app_metadata ORDER BY key").all(),
+    mappings: db
+      .prepare("SELECT * FROM synthetic_org_mappings ORDER BY id")
+      .all(),
+  });
   const sourceCount = db
     .prepare("SELECT COUNT(*) AS n FROM source_records")
     .get()?.n;
@@ -407,4 +419,72 @@ test("late cohort failure rolls back local operations and preserves accepted sou
     db.prepare("SELECT COUNT(*) AS n FROM source_records").get()?.n,
     sourceCount,
   );
+  assert.equal(
+    JSON.stringify({
+      people: db.prepare("SELECT * FROM people ORDER BY id").all(),
+      teams: db.prepare("SELECT * FROM teams ORDER BY id").all(),
+      metadata: db.prepare("SELECT * FROM app_metadata ORDER BY key").all(),
+      mappings: db
+        .prepare("SELECT * FROM synthetic_org_mappings ORDER BY id")
+        .all(),
+    }),
+    directory,
+  );
+});
+
+test("setup CLI refuses a missing outcome directory without populating, then succeeds with a new outcome", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "pov-plan-cli-"));
+  const path = join(dir, "workspace.sqlite");
+  const { db } = await baseline(path);
+  db.close();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const run = (out: string) =>
+    spawnSync(
+      process.execPath,
+      [
+        fileURLToPath(
+          new URL("../scripts/plan-backed-setup.mjs", import.meta.url),
+        ),
+        "--confirm-local",
+        out,
+      ],
+      {
+        env: {
+          PATH: process.env.PATH,
+          SystemRoot: process.env.SystemRoot,
+          DB_PATH: path,
+          SOURCE_MODE: "hybrid",
+          HOSTED_DEMO: "false",
+        },
+        encoding: "utf8",
+        timeout: 30000,
+      },
+    );
+  const bad = run(join(dir, "missing", "outcome.json"));
+  assert.equal(bad.status, 1);
+  let saved = openDatabase(path, "hybrid");
+  assert.equal(saved.prepare("SELECT COUNT(*) AS n FROM povs").get()?.n, 0);
+  assert.equal(
+    saved
+      .prepare("SELECT name FROM teams WHERE id='fixture-team-dispatch'")
+      .get()?.name,
+    "Dispatch SE",
+  );
+  assert.equal(
+    saved
+      .prepare(
+        "SELECT value FROM app_metadata WHERE key='approved_hybrid_mappings'",
+      )
+      .get(),
+    undefined,
+  );
+  saved.close();
+  const output = join(dir, "outcome.json");
+  const good = run(output);
+  assert.equal(good.status, 0, good.stderr);
+  assert.equal(JSON.parse(readFileSync(output, "utf8")).assignments.length, 24);
+  saved = openDatabase(path, "hybrid");
+  assert.equal(saved.prepare("SELECT COUNT(*) AS n FROM povs").get()?.n, 24);
+  assert.deepEqual(saved.prepare("PRAGMA foreign_key_check").all(), []);
+  saved.close();
 });

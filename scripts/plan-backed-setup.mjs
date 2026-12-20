@@ -1,5 +1,12 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { isAbsolute, resolve } from "node:path";
+import {
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  openSync,
+  closeSync,
+  unlinkSync,
+} from "node:fs";
+import { isAbsolute } from "node:path";
 import { openDatabase } from "../src/db/database.ts";
 import { populatePlanBackedWorkspace } from "../src/application/plan-backed-population.ts";
 
@@ -22,11 +29,17 @@ if (
   );
   process.exitCode = 1;
 } else {
-  const db = openDatabase(path, "hybrid");
+  let db;
+  let fd;
+  let ownsOutput = false;
   try {
+    fd = openSync(output, "wx");
+    ownsOutput = true;
+    db = openDatabase(path, "hybrid");
+    db.exec("BEGIN IMMEDIATE");
     const mappings = JSON.parse(
       readFileSync(
-        new URL("../config/hybrid-staffing.json", import.meta.url),
+        new URL("../config/plan-backed-staffing.json", import.meta.url),
         "utf8",
       ),
     );
@@ -36,7 +49,10 @@ if (
       mappings,
       { sourceMode: "hybrid", consent: true, now: new Date().toISOString() },
     );
-    writeFileSync(resolve(output), JSON.stringify(result, null, 2));
+    writeFileSync(fd, JSON.stringify(result, null, 2));
+    closeSync(fd);
+    fd = undefined;
+    db.exec("COMMIT");
     console.log(
       JSON.stringify({
         status: "prepared",
@@ -46,11 +62,17 @@ if (
       }),
     );
   } catch (error) {
+    if (db?.isTransaction) db.exec("ROLLBACK");
+    if (fd !== undefined) {
+      closeSync(fd);
+      fd = undefined;
+    }
+    if (ownsOutput && existsSync(output)) unlinkSync(output);
     console.error(
       error instanceof Error ? error.message : "Local cohort failed",
     );
     process.exitCode = 1;
   } finally {
-    db.close();
+    db?.close();
   }
 }

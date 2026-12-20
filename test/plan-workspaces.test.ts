@@ -11,6 +11,7 @@ import {
 } from "../src/application/workspace-sources.ts";
 import type { Actor } from "../src/authorization/policy.ts";
 import type { PurplePlan } from "../src/contracts/sources.ts";
+import { migrateDatabase } from "../src/db/migrations.ts";
 import { openDatabase } from "../src/db/database.ts";
 import { registryStore } from "../src/db/registry-store.ts";
 import { writeTransaction } from "../src/db/transactions.ts";
@@ -82,6 +83,124 @@ test("null source revision, unchanged replacement and partial apply rollback pre
   assert.equal(
     db.prepare("SELECT COUNT(*) AS n FROM plan_applications").get()?.n,
     2,
+  );
+});
+test("changed content at null or unchanged revision applies; identical replay preserves manual edits", async (t) => {
+  for (const revision of [undefined, "r1"]) {
+    const { db, plans, povId, plan, accept, input, store } = await setup();
+    t.after(() => db.close());
+    const original = { ...plan, revision };
+    accept(original);
+    const select = { ...input, expectedRevision: revision ?? null };
+    plans.link(owner, povId, plan.key.externalId, select);
+    const apply = () =>
+      plans.apply(owner, povId, plan.key.externalId, {
+        ...select,
+        expectedWorkspaceRevision: plans.view(owner, povId).workspaceRevision,
+      });
+    assert.equal(apply().status, "applied");
+    accept({ ...original, scope: "Updated scope at same revision" });
+    assert.equal(apply().status, "applied");
+    assert.equal(store.find(povId)?.scope, "Updated scope at same revision");
+    db.prepare("UPDATE povs SET scope='Manual scope' WHERE id=?").run(povId);
+    assert.equal(apply().status, "unchanged");
+    assert.equal(store.find(povId)?.scope, "Manual scope");
+    assert.equal(
+      db.prepare("SELECT COUNT(*) AS n FROM plan_applications").get()?.n,
+      2,
+    );
+  }
+});
+
+test("imported whitespace normalizes like manual saves and reordered criteria keep their own provenance", async (t) => {
+  const { db, plans, povId, plan, accept, input, store, registry } =
+    await setup();
+  t.after(() => db.close());
+  accept({
+    ...plan,
+    scope: "  Scope  ",
+    criteria: [
+      { sourceId: "a", text: "  First  ", target: "  90%  ", mandatory: true },
+      { sourceId: "b", text: " Second ", target: " 95% " },
+      { sourceId: "c", text: " Third " },
+    ],
+  });
+  plans.link(owner, povId, plan.key.externalId, input);
+  plans.apply(owner, povId, plan.key.externalId, {
+    ...input,
+    expectedWorkspaceRevision: plans.view(owner, povId).workspaceRevision,
+  });
+  const detail = registry.detail(owner, povId);
+  assert.equal(detail.scope, "Scope");
+  assert.equal(detail.criteria[0].text, "First");
+  registry.editExecution(owner, povId, {
+    name: detail.row.name,
+    lifecycle: "planned",
+    plannedStartOn: detail.execution.plannedStartOn,
+    actualStartOn: null,
+    targetCompletionOn: detail.execution.targetCompletionOn,
+    scope: detail.scope,
+    nextSteps: null,
+    risks: null,
+    productIds: ["moveworks"],
+    criteria: detail.criteria.map(
+      ({ text, target, mandatory, result, evidence }) => ({
+        text,
+        target,
+        mandatory,
+        result,
+        evidence,
+      }),
+    ),
+  });
+  assert.equal(store.criteria(povId)[0]?.source?.criterionId, "a");
+  accept({ ...plan, revision: "r2", scope: "Next scope" });
+  assert.equal(
+    plans.apply(owner, povId, plan.key.externalId, {
+      ...input,
+      expectedRevision: "r2",
+      expectedWorkspaceRevision: plans.view(owner, povId).workspaceRevision,
+    }).status,
+    "applied",
+  );
+  accept({
+    ...plan,
+    revision: "r3",
+    criteria: [
+      { sourceId: "a", text: "First" },
+      { sourceId: "b", text: "Second" },
+      { sourceId: "c", text: "Third" },
+    ],
+  });
+  plans.apply(owner, povId, plan.key.externalId, {
+    ...input,
+    expectedRevision: "r3",
+    expectedWorkspaceRevision: plans.view(owner, povId).workspaceRevision,
+  });
+  const updated = registry.detail(owner, povId);
+  registry.editExecution(owner, povId, {
+    name: updated.row.name,
+    lifecycle: "planned",
+    plannedStartOn: updated.execution.plannedStartOn,
+    actualStartOn: null,
+    targetCompletionOn: updated.execution.targetCompletionOn,
+    scope: updated.scope,
+    nextSteps: null,
+    risks: null,
+    productIds: ["moveworks"],
+    criteria: [updated.criteria[2], updated.criteria[1]].map(
+      ({ text, target, mandatory, result, evidence }) => ({
+        text,
+        target,
+        mandatory,
+        result,
+        evidence,
+      }),
+    ),
+  });
+  assert.deepEqual(
+    store.criteria(povId).map((c) => c.source?.criterionId),
+    ["c", "b"],
   );
 });
 
@@ -446,4 +565,34 @@ test("plan HTTP routes validate revisions and expose only existing scoped source
       .status,
     400,
   );
+});
+
+test("schema4 index upgrade preserves applied snapshots and audit rows while allowing same-revision content", async (t) => {
+  const { db, plans, povId, plan, input, accept } = await setup();
+  t.after(() => db.close());
+  plans.link(owner, povId, plan.key.externalId, input);
+  const apply = () =>
+    plans.apply(owner, povId, plan.key.externalId, {
+      ...input,
+      expectedWorkspaceRevision: plans.view(owner, povId).workspaceRevision,
+    });
+  apply();
+  db.exec(
+    "DROP INDEX plan_application_content; CREATE UNIQUE INDEX plan_application_revision ON plan_applications(pov_id,external_id,json_array(revision)); PRAGMA user_version=3",
+  );
+  const before = JSON.stringify({
+    applications: db.prepare("SELECT * FROM plan_applications").all(),
+    history: db.prepare("SELECT * FROM activity_events ORDER BY id").all(),
+  });
+  writeTransaction(db, () => migrateDatabase(db));
+  assert.equal(
+    JSON.stringify({
+      applications: db.prepare("SELECT * FROM plan_applications").all(),
+      history: db.prepare("SELECT * FROM activity_events ORDER BY id").all(),
+    }),
+    before,
+  );
+  accept({ ...plan, scope: "Same revision after schema upgrade" });
+  assert.equal(apply().status, "applied");
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
 });

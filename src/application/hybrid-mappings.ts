@@ -208,7 +208,10 @@ export function importHybridMappings(
   value: unknown,
   options: { sourceMode: string; consent: boolean; now?: string },
 ) {
-  return writeTransaction(db, () => {
+  const transact = db.isTransaction
+    ? <T>(work: () => T): T => work()
+    : <T>(work: () => T): T => writeTransaction(db, work);
+  return transact(() => {
     requireHybridWorkspace(db, options.sourceMode);
     requireHybridAdministrator(db, actor);
     if (!options.consent)

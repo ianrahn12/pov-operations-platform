@@ -6,7 +6,11 @@ import {
 } from "../src/application/workspace-sources.ts";
 import { openDatabase } from "../src/db/database.ts";
 import { sourceStore } from "../src/db/source-store.ts";
-import { FIXTURE_KEYS } from "../src/sources/fixtures.ts";
+import type { SourceRecord } from "../src/contracts/sources.ts";
+import {
+  createFixtureSourceAdapters,
+  FIXTURE_KEYS,
+} from "../src/sources/fixtures.ts";
 
 const admin = {
   id: "fixture-admin",
@@ -164,5 +168,121 @@ test("in-process replacement injection stays retired and keeps its accepted requ
     "retired",
   );
   assert.ok(instances.some((i) => i.externalId === replacement.key.externalId));
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+test("normal sync accepts arrivals, valid CRM rename, status changes and retirement without duplicates", async (t) => {
+  const db = openDatabase(":memory:", "offline");
+  t.after(() => db.close());
+  await initializeSourceWorkspace(db);
+  const fixture =
+    await createFixtureSourceAdapters("moveworks").evalInstances.pull();
+  const request = fixture.records.find((r) => r.kind === "eval_request");
+  const member = fixture.records.find((r) => r.kind === "eval_instance");
+  assert.ok(request && member);
+  let records: SourceRecord[] = [...fixture.records];
+  let checkpoint = "first";
+  const api = createWorkspaceSources(
+    db,
+    { sourceMode: "offline" },
+    {
+      now: () => at,
+      adapters: {
+        eval_instances: {
+          source: "eval_instances",
+          async pull() {
+            return { records, nextCheckpoint: checkpoint };
+          },
+        },
+      },
+    },
+  );
+  await api.sync(admin);
+  records = [
+    { ...request, status: "ready" },
+    { ...member, status: "pending" },
+    {
+      ...request,
+      key: { source: "eval_instances", externalId: "arrived-request" },
+    },
+  ];
+  checkpoint = "arrived";
+  let result = await api.sync(admin);
+  assert.equal(result.requestCount, 2);
+  assert.equal(sourceStore(db).read(request.key)?.kind, "eval_request");
+  assert.equal(
+    db
+      .prepare("SELECT status FROM eval_requests WHERE external_id=?")
+      .get(request.key.externalId)?.status,
+    "ready",
+  );
+  assert.equal(
+    db
+      .prepare("SELECT status FROM eval_instances WHERE external_id=?")
+      .get(member.key.externalId)?.status,
+    "pending",
+  );
+  db.prepare("UPDATE opportunities SET name='Renamed helpdesk' WHERE id=?").run(
+    FIXTURE_KEYS.opportunities.planned,
+  );
+  records = records.map((r) =>
+    "relationship" in r
+      ? {
+          ...r,
+          relationship: {
+            ...r.relationship,
+            opportunityName: "Renamed helpdesk",
+          },
+        }
+      : r,
+  );
+  result = await api.sync(admin);
+  assert.equal(result.sources[2].attempt?.conflicting, 0);
+  records = records.map((r) =>
+    r.key.externalId === member.key.externalId
+      ? {
+          ...member,
+          relationship: {
+            ...member.relationship,
+            opportunityName: "Renamed helpdesk",
+          },
+          status: "retired",
+          retiredOn: "2026-06-15",
+        }
+      : r,
+  );
+  await api.sync(admin);
+  records = records.map((r) =>
+    r.key.externalId === member.key.externalId
+      ? {
+          ...member,
+          relationship: {
+            ...member.relationship,
+            opportunityName: "Renamed helpdesk",
+          },
+        }
+      : r,
+  );
+  checkpoint = "retirement-retained";
+  const povs = db.prepare("SELECT COUNT(*) AS n FROM povs").get()?.n;
+  for (let i = 0; i < 3; i++) {
+    result = await api.sync(admin);
+    assert.equal(result.sources[2].attempt?.added, 0);
+    assert.equal(result.sources[2].attempt?.conflicting, 0);
+    assert.equal(
+      db
+        .prepare("SELECT status FROM eval_instances WHERE external_id=?")
+        .get(member.key.externalId)?.status,
+      "retired",
+    );
+  }
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM povs").get()?.n, povs);
+  assert.equal(
+    db
+      .prepare(
+        "SELECT checkpoint FROM source_sync_state WHERE source_system='eval_instances'",
+      )
+      .get()?.checkpoint,
+    checkpoint,
+  );
   assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
 });

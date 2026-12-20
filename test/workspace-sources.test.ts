@@ -173,7 +173,7 @@ test("record conflicts preserve known facts, and incomplete acceptance preserves
       },
     },
   );
-  await source.sync(admin, "eval_instances", "replay");
+  await source.sync(admin, "eval_instances", "sync");
   const evalStatus = () => {
     const result = source
       .status(admin)
@@ -197,7 +197,7 @@ test("record conflicts preserve known facts, and incomplete acceptance preserves
   batch = {
     records: [{ ...fixtureMember, platform: "moveworks", status: "retired" }],
   };
-  await source.sync(admin, "eval_instances", "replay");
+  await source.sync(admin, "eval_instances", "sync");
   assert.equal(evalStatus().attempt?.conflicting, 1);
   assert.equal(
     source.povSources(manager, FIXTURE_KEYS.plannedPov).environments[0]
@@ -222,7 +222,7 @@ test("record conflicts preserve known facts, and incomplete acceptance preserves
     records: [{ ...originalRequest, status: "changed" }, badDate],
     nextCheckpoint: "failed-write",
   };
-  await source.sync(admin, "eval_instances", "replay");
+  await source.sync(admin, "eval_instances", "sync");
   assert.equal(evalStatus().attempt?.status, "failed");
   assert.equal(evalStatus().lastSuccessfulSyncAt, last);
   assert.equal(

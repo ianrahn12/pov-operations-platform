@@ -264,9 +264,9 @@ test("persisted schema, database mode and changed CRM facts are refused without 
   const db = await baseline();
   t.after(() => db.close());
   const guard = demoSetupStore(db);
-  db.exec("PRAGMA user_version = 4");
+  db.exec("PRAGMA user_version = 5");
   await assert.rejects(setupCompactDemo(db, options), /mode or schema/);
-  db.exec("PRAGMA user_version = 3");
+  db.exec("PRAGMA user_version = 4");
   db.exec("UPDATE app_metadata SET value='hybrid' WHERE key='source_mode'");
   await assert.rejects(setupCompactDemo(db, options), /mode or schema/);
   db.exec("UPDATE app_metadata SET value='offline' WHERE key='source_mode'");

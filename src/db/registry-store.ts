@@ -223,8 +223,17 @@ export function registryStore(database: DatabaseSync) {
           source_plan_id, source_revision, source_criterion_id, source_position)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
+      const unmatched = [...previousCriteria];
       for (const [position, criterion] of input.criteria.entries()) {
-        const prior = previousCriteria[position];
+        const matches = unmatched.filter(
+          (prior) =>
+            prior.text === criterion.text &&
+            prior.target === criterion.target &&
+            prior.mandatory === criterion.mandatory,
+        );
+        // Duplicate definitions have no stable caller identity; do not guess provenance.
+        const prior = matches.length === 1 ? matches[0] : undefined;
+        if (prior) unmatched.splice(unmatched.indexOf(prior), 1);
         const source =
           prior?.text === criterion.text &&
           prior.target === criterion.target &&

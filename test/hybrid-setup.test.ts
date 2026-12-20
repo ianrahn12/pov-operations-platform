@@ -150,7 +150,7 @@ test("approved manifest contains exactly the reviewed 36 assignments, no manager
     status: "approved",
     approvedBy: "Ian",
     approvedOn: "2026-12-20",
-    proposal: "tasks/TASK-14/team-environment-design.md",
+    proposal: "tasks/TASK-12/mapping-proposal.md",
     proposalVersion: 1,
   });
   assert.equal(set.rows.length, 36);
@@ -167,7 +167,7 @@ test("approved manifest contains exactly the reviewed 36 assignments, no manager
     set.rows.filter(
       (row) =>
         row.primeSeId === "fixture-se-observatory" &&
-        row.teamId === "fixture-team-dispatch",
+        row.teamId === "fixture-team-observatory",
     ).length,
     18,
   );
@@ -277,7 +277,7 @@ test("mapping import is admin-only, atomic and replay-safe, preserving CRM and l
   );
   assert.deepEqual(rows(db, "synthetic_org_mappings"), mapped);
   const eligible = registryStore(db).registrationOpportunities(riley.id);
-  assert.equal(eligible.length, 36);
+  assert.equal(eligible.length, 18);
   const registry = createRegistry(registryStore(db), {
     sourceMode: "hybrid",
     now: () => now,
@@ -408,7 +408,7 @@ test("population uses normal registration, effort, risk and frozen technical clo
       present(
         reporting.query(riley, { filters: {}, group: "team", metric: "open" }),
       ).drilldown,
-    ).rows.every((row) => row.kind === "pov" && row.team === "Moveworks"),
+    ).rows.every((row) => row.kind === "pov" && row.team === "Dispatch SE"),
   );
   assert.equal(count(db, "pov_effort"), 36);
   assert.equal(
@@ -550,7 +550,7 @@ test("Hybrid reset restores approved mappings atomically and retains accepted Pu
   );
   assert.equal(
     registryStore(db).registrationOpportunities(riley.id).length,
-    36,
+    18,
   );
   const before = demoSetupStore(db).snapshot();
   db.exec(

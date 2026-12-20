@@ -5,7 +5,6 @@ import { sourceStore } from "../db/source-store.ts";
 import { writeTransaction } from "../db/transactions.ts";
 import {
   importHybridMappings,
-  applyHybridMappingsInTransaction,
   requireHybridAdministrator,
   requireHybridWorkspace,
   type HybridMappingSet,
@@ -47,56 +46,79 @@ export function populatePlanBackedWorkspace(
   mappings: HybridMappingSet,
   options: { sourceMode: string; consent: boolean; now: string },
 ) {
-  requireHybridWorkspace(db, options.sourceMode);
-  requireHybridAdministrator(db, admin);
   if (!options.consent || new Date(options.now).toISOString() !== options.now)
     throw new WorkspaceError(400, "local_cohort_consent_required");
-  if (db.prepare("SELECT 1 FROM povs LIMIT 1").get())
-    throw new WorkspaceError(409, "local_cohort_requires_empty_registry");
-  const sources = sourceStore(db);
-  const links = db
-    .prepare(
-      "SELECT external_id AS planId, opportunity_id AS opportunityId FROM plan_links ORDER BY opportunity_id, external_id",
-    )
-    .all() as { planId: string; opportunityId: string }[];
-  const byOpportunity = new Map<string, string[]>();
-  for (const row of links) {
-    const ids = byOpportunity.get(row.opportunityId) ?? [];
-    ids.push(row.planId);
-    byOpportunity.set(row.opportunityId, ids);
-  }
-  if (links.length !== 24 || byOpportunity.size !== 23)
-    throw new WorkspaceError(409, "accepted_plan_cohort_changed");
-  const noPlan = mappings.rows
-    .filter((r) => !byOpportunity.has(r.opportunityId))
-    .sort((a, b) => a.opportunityId.localeCompare(b.opportunityId))
-    .find(
-      (r) =>
-        mappings.rows.filter(
-          (other) =>
-            other.accountName === r.accountName &&
-            other.opportunityName === r.opportunityName,
-        ).length === 1,
-    );
-  if (!noPlan)
-    throw new WorkspaceError(409, "planless_opportunity_unavailable");
-  const selected = [...byOpportunity.keys()]
-    .sort()
-    .map((id) => mappings.rows.find((r) => r.opportunityId === id));
-  if (selected.some((r) => !r))
-    throw new WorkspaceError(409, "cohort_staffing_unavailable");
-  const rows = [...(selected as HybridMappingSet["rows"]), noPlan];
-  if (db.isTransaction) applyHybridMappingsInTransaction(db, mappings);
-  else
-    importHybridMappings(db, admin, mappings, {
-      sourceMode: options.sourceMode,
-      consent: true,
-    });
-  const store = registryStore(db);
   const transact = db.isTransaction
     ? <T>(work: () => T): T => work()
     : <T>(work: () => T): T => writeTransaction(db, work);
   return transact(() => {
+    requireHybridWorkspace(db, options.sourceMode);
+    requireHybridAdministrator(db, admin);
+    if (db.prepare("SELECT 1 FROM povs LIMIT 1").get())
+      throw new WorkspaceError(409, "local_cohort_requires_empty_registry");
+    const sources = sourceStore(db);
+    const links = db
+      .prepare(
+        "SELECT external_id AS planId, opportunity_id AS opportunityId FROM plan_links ORDER BY opportunity_id, external_id",
+      )
+      .all() as { planId: string; opportunityId: string }[];
+    const byOpportunity = new Map<string, string[]>();
+    for (const row of links) {
+      const ids = byOpportunity.get(row.opportunityId) ?? [];
+      ids.push(row.planId);
+      byOpportunity.set(row.opportunityId, ids);
+    }
+    if (links.length !== 24 || byOpportunity.size !== 23)
+      throw new WorkspaceError(409, "accepted_plan_cohort_changed");
+    const noPlan = mappings.rows
+      .filter((r) => !byOpportunity.has(r.opportunityId))
+      .sort((a, b) => a.opportunityId.localeCompare(b.opportunityId))
+      .find(
+        (r) =>
+          mappings.rows.filter(
+            (other) =>
+              other.accountName === r.accountName &&
+              other.opportunityName === r.opportunityName,
+          ).length === 1,
+      );
+    if (!noPlan)
+      throw new WorkspaceError(409, "planless_opportunity_unavailable");
+    const selected = [...byOpportunity.keys()]
+      .sort()
+      .map((id) => mappings.rows.find((r) => r.opportunityId === id));
+    if (selected.some((r) => !r))
+      throw new WorkspaceError(409, "cohort_staffing_unavailable");
+    const rows = [...(selected as HybridMappingSet["rows"]), noPlan];
+    if (
+      mappings.id !== "purple-synthetic-staffing-v2" ||
+      mappings.rows.some((row) => row.teamId !== "fixture-team-dispatch")
+    )
+      throw new WorkspaceError(409, "cohort_staffing_version_required");
+    const prior = db
+      .prepare(
+        "SELECT value FROM app_metadata WHERE key='approved_hybrid_mappings'",
+      )
+      .get();
+    if (
+      prior &&
+      JSON.stringify(JSON.parse(String(prior.value)).set) !==
+        JSON.stringify(mappings)
+    )
+      throw new WorkspaceError(409, "cohort_requires_isolated_mapping_set");
+    db.exec(`
+    UPDATE teams SET name='Moveworks', org_scope_id=NULL WHERE id='fixture-team-dispatch';
+    UPDATE teams SET name='Core', org_scope_id=NULL WHERE id='fixture-team-observatory';
+    INSERT OR IGNORE INTO teams(id,name) VALUES ('team-ai-foundry','AI Foundry');
+    UPDATE people SET team_id='team-ai-foundry', practice=NULL WHERE id IN ('practice-foundry-ams','practice-foundry-international');
+    UPDATE people SET team_id='fixture-team-observatory', practice=NULL WHERE id IN ('practice-core-ams','practice-core-international');
+    UPDATE people SET team_id='fixture-team-dispatch' WHERE id='fixture-se-observatory';
+  `);
+    importHybridMappings(db, admin, mappings, {
+      sourceMode: options.sourceMode,
+      consent: true,
+      now: options.now,
+    });
+    const store = registryStore(db);
     const transactional = {
       ...store,
       transact: <T>(write: () => T): T => write(),

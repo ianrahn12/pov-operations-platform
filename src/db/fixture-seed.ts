@@ -104,9 +104,8 @@ export function seedSourcePersonas(database: DatabaseSync) {
         VALUES ('fixture-scope-dispatch', 'AMS', 'US', 'Commercial'),
                ('fixture-scope-observatory', 'EMEA', 'GB', NULL);
       INSERT INTO teams(id, name, org_scope_id)
-        VALUES ('fixture-team-dispatch', 'Moveworks', NULL),
-               ('fixture-team-observatory', 'Core', NULL);
-      INSERT OR IGNORE INTO teams(id, name) VALUES ('team-ai-foundry', 'AI Foundry');
+        VALUES ('fixture-team-dispatch', 'Dispatch SE', 'fixture-scope-dispatch'),
+               ('fixture-team-observatory', 'Observatory SE', 'fixture-scope-observatory');
     `);
   const addPerson = database.prepare(
     "INSERT INTO people(id, name, role, team_id) VALUES (?, ?, ?, ?)",
@@ -117,10 +116,7 @@ export function seedSourcePersonas(database: DatabaseSync) {
     "fixture-se-observatory",
     "Devon Star",
     "se",
-    database.prepare("SELECT source_mode FROM workspace_state WHERE id=1").get()
-      ?.source_mode === "hybrid"
-      ? "fixture-team-dispatch"
-      : "fixture-team-observatory",
+    "fixture-team-observatory",
   );
   const addPractice = database.prepare(
     "INSERT INTO people(id, name, role, team_id, practice) VALUES (?, ?, 'se', ?, ?)",
@@ -128,26 +124,26 @@ export function seedSourcePersonas(database: DatabaseSync) {
   addPractice.run(
     "practice-foundry-ams",
     "Quinn Vale",
-    "team-ai-foundry",
-    null,
+    "fixture-team-dispatch",
+    "AI Foundry",
   );
   addPractice.run(
     "practice-foundry-international",
     "Rowan Lake",
-    "team-ai-foundry",
-    null,
+    "fixture-team-observatory",
+    "AI Foundry",
   );
   addPractice.run(
     "practice-core-ams",
     "Sage Linden",
-    "fixture-team-observatory",
-    null,
+    "fixture-team-dispatch",
+    "Core SE",
   );
   addPractice.run(
     "practice-core-international",
     "Ellis Cove",
     "fixture-team-observatory",
-    null,
+    "Core SE",
   );
   database
     .prepare("INSERT INTO team_managers(team_id, manager_id) VALUES (?, ?)")
