@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { SourceMode } from "../config.ts";
+import { migrateDatabase } from "./migrations.ts";
 
 export class DatabaseModeError extends Error {}
 
@@ -16,6 +17,7 @@ export function openDatabase(
     database.exec(`
       PRAGMA busy_timeout = 3000;
       PRAGMA foreign_keys = ON;
+      PRAGMA recursive_triggers = ON;
       BEGIN IMMEDIATE;
     `);
     const hasMetadata =
@@ -44,10 +46,15 @@ export function openDatabase(
     );
     insert.run("source_mode", mode);
     insert.run("initialized_at", new Date().toISOString());
+    migrateDatabase(database);
     database.exec("COMMIT; PRAGMA journal_mode = WAL;");
     return database;
   } catch (error) {
-    database.close();
+    try {
+      if (database.isTransaction) database.exec("ROLLBACK;");
+    } finally {
+      database.close();
+    }
     throw error;
   }
 }
