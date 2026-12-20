@@ -1,12 +1,11 @@
 import { type FormEvent, useState } from "react";
-import type { ClosureOutcome, DataMode } from "../../src/contracts/pov.ts";
+import type { ClosureOutcome } from "../../src/contracts/pov.ts";
 import type {
   PovDetail,
   RegistryIndex,
   RegistrySettings,
 } from "../../src/contracts/registry.ts";
 import type {
-  PersonaRole,
   PersonaSession,
   PersonaSummary,
 } from "../../src/contracts/session.ts";
@@ -28,12 +27,6 @@ import {
   RiskRuleSettings,
 } from "./RegistryViews.tsx";
 
-const roles: Record<PersonaRole, string> = {
-  se: "SE",
-  manager: "SE Manager",
-  executive: "SE Executive",
-  admin: "Administrator",
-};
 const outcomes: Record<ClosureOutcome, string> = {
   technical_win: "Technical Win",
   technical_loss: "Technical Loss",
@@ -445,7 +438,6 @@ function SettingsPage() {
 export function WorkspaceApp() {
   const [session] = useApi<PersonaSession>("/session");
   const [directory] = useApi<{ personas: PersonaSummary[] }>("/personas");
-  const [sourceMode] = useApi<{ mode: DataMode }>("/workspace-mode");
   const [access] = useApi<{ sharedSignIn: boolean }>("/access");
   const action = useAction();
   const [selection, setSelection] = useState("");
@@ -469,7 +461,7 @@ export function WorkspaceApp() {
       return session.value?.capabilities.teamWorkspace ? (
         <OperationsPage kind="team" />
       ) : (
-        <p role="alert">Team workspace is not available to this persona.</p>
+        <p role="alert">Team workspace is not available in this view.</p>
       );
     if (route === "/notifications") return <NotificationsPage />;
     if (route === "/reporting") return <ReportingView />;
@@ -479,13 +471,6 @@ export function WorkspaceApp() {
     <main className="workspace">
       <header className="workspace-header">
         <div>
-          {sourceMode.value && (
-            <p className="eyebrow">
-              {sourceMode.value.mode === "offline"
-                ? "Offline fixture mode"
-                : "Hybrid mode"}
-            </p>
-          )}
           <p className="brand">POV Operations Platform</p>
         </div>
         <Loaded state={directory}>
@@ -505,23 +490,23 @@ export function WorkspaceApp() {
               className="persona-form"
             >
               <label>
-                Fictional persona{" "}
+                View as{" "}
                 <select
                   value={selection || persona?.id || ""}
                   onChange={(event) => setSelection(event.target.value)}
                 >
                   <option value="" disabled>
-                    Select a persona
+                    Choose a view
                   </option>
-                  {personas.map(({ id, label, role }) => (
+                  {personas.map(({ id, label }) => (
                     <option key={id} value={id}>
-                      {roles[role]} · {label}
+                      {label}
                     </option>
                   ))}
                 </select>
               </label>
               <button type="submit" disabled={!selection || action.busy}>
-                Use persona
+                Use view
               </button>
               {action.notice}
             </form>
@@ -531,7 +516,7 @@ export function WorkspaceApp() {
       <nav aria-label="Workspace navigation">
         {access.value?.sharedSignIn && (
           <form method="post" action="/sign-out">
-            <button type="submit">Sign out of demonstration</button>
+            <button type="submit">Sign out</button>
           </form>
         )}
         {persona && (
@@ -584,10 +569,10 @@ export function WorkspaceApp() {
             page()
           ) : (
             <section>
-              <h1>Choose a fictional persona</h1>
+              <h1>Choose a view</h1>
               <p>
-                This local workspace uses fictional records and simulated
-                personas, not enterprise authentication.
+                Switching views changes what you can see. Views are not
+                individual accounts.
               </p>
             </section>
           )

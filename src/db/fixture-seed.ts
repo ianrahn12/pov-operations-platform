@@ -11,26 +11,35 @@ const personas = [
   {
     id: "fixture-se",
     label: "Riley Finch",
+    viewLabel: "Solutions engineer — Dispatch",
     role: "se",
     team: "fixture-team-dispatch",
   },
   {
     id: "fixture-manager",
     label: "Morgan Reed",
+    viewLabel: "SE manager — Dispatch",
     role: "manager",
     team: "fixture-team-dispatch",
   },
   {
     id: "fixture-executive",
     label: "Avery Wren",
+    viewLabel: "Executive",
     role: "executive",
     team: null,
   },
-  { id: "fixture-admin", label: "Casey Brook", role: "admin", team: null },
+  {
+    id: "fixture-admin",
+    label: "Casey Brook",
+    viewLabel: "Administrator",
+    role: "admin",
+    team: null,
+  },
 ] as const;
 
 export function fixturePersonaDirectory(database: DatabaseSync) {
-  const summaries = personas.map(({ id, label, role }) => ({
+  const summaries = personas.map(({ id, viewLabel: label, role }) => ({
     id,
     label,
     role,

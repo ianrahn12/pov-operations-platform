@@ -19,9 +19,9 @@ const stages = [
   "Replacement + unmatched request",
 ];
 const labels = {
-  live: "Live API · read only",
-  fixture: "Offline fixture",
-  synthetic: "Synthetic source",
+  live: "Read-only API",
+  fixture: "Sample data",
+  synthetic: "Sample source",
 };
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : "Could not load sources.";
@@ -189,7 +189,7 @@ export function SourcesIntegrationsPage() {
         <>
           <p>
             <strong>
-              {data.mode === "offline" ? "Offline fixture mode" : "Hybrid mode"}
+              {data.mode === "offline" ? "Sample data" : "PurpleSuite data"}
             </strong>
             {data.mode === "offline"
               ? " · No PurpleSuite calls are made."
@@ -238,14 +238,14 @@ export function SourcesIntegrationsPage() {
                           disabled={busy || data.revision >= 3}
                           onClick={() => sync(source, "advance")}
                         >
-                          Advance Eval Instances stage
+                          Next Eval Instances stage
                         </button>
                         <button
                           type="button"
                           disabled={busy}
                           onClick={() => sync(source, "replay")}
                         >
-                          Replay current stage
+                          Repeat current stage
                         </button>
                       </>
                     ) : (
@@ -287,10 +287,10 @@ export function SourceWorkspaceReset({
   const { busy, submit: run, notice: feedback } = useAction();
   return (
     <section className="sources-panel">
-      <h2>Reset synthetic workspace</h2>
+      <h2>Reset workspace</h2>
       <p>
         This replaces local POVs, links, source decisions and workspace edits
-        with the baseline. It never contacts PurpleSuite.
+        with the starting data. It never contacts PurpleSuite.
       </p>
       <form
         className="sources-form"
@@ -300,7 +300,7 @@ export function SourceWorkspaceReset({
             await sourceApi.reset(confirmation);
             setConfirmation("");
             onReset();
-            return "Synthetic workspace reset.";
+            return "Workspace reset.";
           });
         }}
       >

@@ -27,8 +27,8 @@ function cookie(request: Request) {
 }
 
 function signInPage(failed = false) {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>POV demonstration sign-in</title></head><body><main>
-<h1>POV demonstration sign-in</h1><p>Shared access to fictional data only. Persona switching is a role simulation, not enterprise authentication.</p>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>POV Operations Platform sign-in</title></head><body><main>
+<h1>Sign in</h1><p>Switching views changes what you can see. Views are not individual accounts.</p>
 ${failed ? '<p role="alert">Sign-in could not be completed. Check your access code or try again later.</p>' : ""}
 <form method="post" action="/sign-in"><label>Shared access code <input type="password" name="password" autocomplete="current-password" required maxlength="256"></label> <button type="submit">Sign in</button></form>
 </main></body></html>`;

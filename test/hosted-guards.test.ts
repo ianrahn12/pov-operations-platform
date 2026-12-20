@@ -366,6 +366,12 @@ test("hosted shared sign-in protects HTML, assets, all JSON and persona selectio
     assert.equal(response.status, 401, path);
     const text = await response.text();
     assert.ok(text.includes("Shared access code"));
+    assert.doesNotMatch(text, /demo|fictional|persona/i);
+    assert.ok(
+      text.includes(
+        "Switching views changes what you can see. Views are not individual accounts.",
+      ),
+    );
     assert.ok(!text.includes(password));
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.ok(
