@@ -188,8 +188,8 @@ test("the seeded Lantern retains its ID through staffing, Eval Instance replay, 
   assert.deepEqual(
     directory.personas.map(({ id, label }) => ({ id, label })),
     [
-      { id: "fixture-se", label: "Solutions engineer — Moveworks" },
-      { id: "fixture-manager", label: "SE manager — Moveworks" },
+      { id: "fixture-se", label: "Solutions engineer" },
+      { id: "fixture-manager", label: "SE manager" },
       { id: "fixture-executive", label: "Executive" },
       { id: "fixture-admin", label: "Administrator" },
     ],

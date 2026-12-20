@@ -11,14 +11,14 @@ const personas = [
   {
     id: "fixture-se",
     label: "Riley Finch",
-    viewLabel: "Solutions engineer — Moveworks",
+    viewLabel: "Solutions engineer",
     role: "se",
     team: "fixture-team-dispatch",
   },
   {
     id: "fixture-manager",
     label: "Morgan Reed",
-    viewLabel: "SE manager — Moveworks",
+    viewLabel: "SE manager",
     role: "manager",
     team: "fixture-team-dispatch",
   },

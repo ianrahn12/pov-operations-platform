@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { personLabel } from "../client/src/people-labels.ts";
 import {
   appliedReportSelections,
   reportFilterChoices,
@@ -142,4 +143,49 @@ test("unused report filters stay closed, while date, repeated selections and non
     8,
   );
   assert.equal(appliedReportSelections({ filters: {}, group: "product" }), 1);
+});
+
+test("People labels omit null practice and missing team metadata without inferring either", () => {
+  assert.equal(
+    personLabel({ name: "Riley Finch", practice: null }),
+    "Riley Finch",
+  );
+  assert.equal(
+    personLabel({ name: "Rowan Lake", practice: null, teamName: null }),
+    "Rowan Lake",
+  );
+});
+
+test("contributor labels use their own explicit team, independently of the POV responsible team", () => {
+  assert.equal(
+    personLabel({ name: "Rowan Lake", practice: null, teamName: "AI Foundry" }),
+    "Rowan Lake · Team: AI Foundry",
+  );
+  assert.equal(
+    personLabel({ name: "Sage Linden", practice: null, teamName: "Core" }),
+    "Sage Linden · Team: Core",
+  );
+});
+
+test("People labels preserve distinct practice but do not repeat identical team and practice", () => {
+  assert.equal(
+    personLabel({
+      name: "Quinn Vale",
+      practice: "AI Foundry",
+      teamName: "AI Foundry",
+    }),
+    "Quinn Vale · Team: AI Foundry",
+  );
+  assert.equal(
+    personLabel({
+      name: "Ellis Cove",
+      practice: "Core SE",
+      teamName: "Moveworks",
+    }),
+    "Ellis Cove · Team: Moveworks · Practice: Core SE",
+  );
+  assert.equal(
+    personLabel({ name: "Ellis Cove", practice: "Core SE" }),
+    "Ellis Cove · Practice: Core SE",
+  );
 });
