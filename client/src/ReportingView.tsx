@@ -426,7 +426,7 @@ export function ReportingView() {
         if (controller.signal.aborted) return;
         const messages: Record<number, string> = {
           400: "These filters are invalid. Clear filters to start again.",
-          401: "Choose a fictional persona before opening reports.",
+          401: "Choose a view before opening reports.",
           404: "This cohort is no longer available in your scope.",
         };
         setState({

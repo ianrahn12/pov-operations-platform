@@ -176,11 +176,34 @@ async function start(
 test("the seeded Lantern retains its ID through staffing, Eval Instance replay, closure and restart", async (t) => {
   const app = await start(t);
   const { hit, request, select } = app;
-  assert.equal((await hit("/integrations")).status, 401);
+  const unavailable = await hit("/integrations");
+  assert.equal(unavailable.status, 401);
+  assert.equal(
+    await unavailable.text(),
+    "Choose a view on the home page first",
+  );
+  const directory = await request<{
+    personas: { id: string; label: string }[];
+  }>("/personas", 200);
+  assert.deepEqual(
+    directory.personas.map(({ id, label }) => ({ id, label })),
+    [
+      { id: "fixture-se", label: "Solutions engineer — Dispatch" },
+      { id: "fixture-manager", label: "SE manager — Dispatch" },
+      { id: "fixture-executive", label: "Executive" },
+      { id: "fixture-admin", label: "Administrator" },
+    ],
+  );
   await request("/povs", 401);
   const selection = await select("fixture-se");
   assert.equal(selection.persona.role, "se");
   assert.equal(selection.capabilities.administration, false);
+  const teamUnavailable = await hit("/team-workspace");
+  assert.equal(teamUnavailable.status, 403);
+  assert.equal(
+    await teamUnavailable.text(),
+    "Team workspace is not available in this view.",
+  );
   for (const path of ["/integrations", "/settings"]) {
     assert.equal((await hit(path)).status, 403);
     await request(path, 403);

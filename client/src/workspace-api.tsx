@@ -47,8 +47,8 @@ export async function api<T>(
       response.status,
       messages[data?.error] ??
         {
-          401: "Select a fictional persona to continue.",
-          403: "This action is not available to the selected persona.",
+          401: "Choose a view to continue.",
+          403: "This action is not available in the selected view.",
           404: "This page or POV is not available.",
         }[response.status as 401 | 403 | 404] ??
         "The request could not be completed. Review your inputs and try again.",

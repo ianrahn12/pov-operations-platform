@@ -98,7 +98,7 @@ export function createApp(
         response
           .status(actor ? 403 : 401)
           .type("text")
-          .send("Team workspace is not available to this persona.");
+          .send("Team workspace is not available in this view.");
         return;
       }
       workspacePage(request, response, next);
@@ -113,7 +113,7 @@ export function createApp(
           .send(
             actor
               ? "Administrator access required"
-              : "Select a fictional persona on the home page first",
+              : "Choose a view on the home page first",
           );
         return;
       }
