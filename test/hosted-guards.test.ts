@@ -467,6 +467,65 @@ test("hosted shared sign-in protects HTML, assets, all JSON and persona selectio
   );
 });
 
+test("hosted workspace HTML preserves the same-origin sign-out form submission", async (t) => {
+  const { request, login, token, persona, select } = await protectedApp(t);
+  const shared = token(await login());
+  const actor = persona(await select(shared, "fixture-admin"));
+  assert.ok(shared && actor);
+  const cookie = `${shared}; ${actor}`;
+  for (const path of ["/", "/reporting"]) {
+    const page = await request(path, { headers: { cookie } });
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get("content-type") ?? "", /^text\/html\b/);
+    assert.equal(page.headers.get("referrer-policy"), "same-origin", path);
+  }
+  const api = await request("/api/access", { headers: { cookie } });
+  assert.equal(api.status, 200);
+  assert.equal(api.headers.get("referrer-policy"), "no-referrer");
+
+  const submit = (requestOrigin: string) =>
+    request("/sign-out", {
+      method: "POST",
+      headers: {
+        cookie,
+        origin: requestOrigin,
+        "sec-fetch-site": "same-origin",
+        "sec-fetch-mode": "navigate",
+        "content-type": "application/x-www-form-urlencoded",
+      },
+    });
+  const denied = await submit("null");
+  assert.equal(denied.status, 403);
+  assert.deepEqual(await denied.json(), { error: "demo_request_denied" });
+  assert.deepEqual(denied.headers.getSetCookie(), []);
+  assert.equal(
+    (await request("/api/access", { headers: { cookie } })).status,
+    200,
+  );
+
+  const signedOut = await submit(origin);
+  assert.equal(signedOut.status, 303);
+  assert.equal(signedOut.headers.get("location"), "/sign-in");
+  const cleared = signedOut.headers.getSetCookie();
+  assert.equal(cleared.length, 2);
+  for (const name of ["__Host-pov_demo", "pov_mvp_persona"]) {
+    const expired = cleared.find((value) => value.startsWith(`${name}=;`));
+    assert.ok(expired, `${name} should be cleared`);
+    assert.match(expired, /; Expires=Thu, 01 Jan 1970/);
+    assert.match(expired, /; Path=\/;/);
+    assert.match(expired, /; HttpOnly\b/);
+    assert.match(expired, /; Secure\b/);
+    assert.match(expired, /; SameSite=Strict\b/);
+  }
+  for (const path of ["/", "/api/access"]) {
+    assert.equal(
+      (await request(path, { headers: { cookie } })).status,
+      401,
+      path,
+    );
+  }
+});
+
 test("logout, absolute expiration, login rotation and parent binding invalidate old persona access", async (t) => {
   const app = await protectedApp(t);
   const { request, login, token, persona, select } = app;

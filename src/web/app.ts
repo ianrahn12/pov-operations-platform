@@ -60,17 +60,22 @@ export function createApp(
     }),
   );
   const sendClient: RequestHandler = (_request, response, next) => {
-    response.sendFile(join(clientDirectory, "index.html"), (error) => {
-      if (!error) return;
-      if ("code" in error && error.code === "ENOENT") {
-        response
-          .status(503)
-          .type("text")
-          .send("Client build unavailable. Run npm run build.");
-      } else {
-        next(error);
-      }
-    });
+    // A no-referrer policy can make the native sign-out POST send Origin: null.
+    response.sendFile(
+      join(clientDirectory, "index.html"),
+      demoAccess ? { headers: { "Referrer-Policy": "same-origin" } } : {},
+      (error) => {
+        if (!error) return;
+        if ("code" in error && error.code === "ENOENT") {
+          response
+            .status(503)
+            .type("text")
+            .send("Client build unavailable. Run npm run build.");
+        } else {
+          next(error);
+        }
+      },
+    );
   };
   app.get(["/", "/status"], sendClient);
   if (workspace) {
