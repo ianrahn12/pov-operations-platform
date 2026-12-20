@@ -5,14 +5,36 @@ import { sourceStore } from "../db/source-store.ts";
 import { writeTransaction } from "../db/transactions.ts";
 import {
   importHybridMappings,
+  applyHybridMappingsInTransaction,
   requireHybridAdministrator,
   requireHybridWorkspace,
   type HybridMappingSet,
 } from "./hybrid-mappings.ts";
 import { createPlanWorkspaces } from "./plan-workspaces.ts";
 import { createRegistry, WorkspaceError } from "./registry.ts";
+import { sourceReconciliation } from "./source-reconciliation.ts";
+import { cohortSyntheticSources } from "../sources/cohort-synthetic.ts";
 
 export const planBackedCohortVersion = "plan-backed-v1";
+export const planBackedMetadataKey = "plan_backed_cohort";
+export function planBackedScenario(
+  db: DatabaseSync,
+): { generatedAt: string } | undefined {
+  const row = db
+    .prepare("SELECT value FROM app_metadata WHERE key=?")
+    .get(planBackedMetadataKey);
+  if (!row) return undefined;
+  const value = JSON.parse(String(row.value)) as {
+    version: string;
+    generatedAt: string;
+  };
+  if (
+    value.version !== planBackedCohortVersion ||
+    new Date(value.generatedAt).toISOString() !== value.generatedAt
+  )
+    throw new Error("invalid_plan_backed_marker");
+  return { generatedAt: value.generatedAt };
+}
 const shift = (on: string, days: number) => {
   const date = new Date(`${on}T00:00:00.000Z`);
   date.setUTCDate(date.getUTCDate() + days);
@@ -64,12 +86,17 @@ export function populatePlanBackedWorkspace(
   if (selected.some((r) => !r))
     throw new WorkspaceError(409, "cohort_staffing_unavailable");
   const rows = [...(selected as HybridMappingSet["rows"]), noPlan];
-  importHybridMappings(db, admin, mappings, {
-    sourceMode: options.sourceMode,
-    consent: true,
-  });
+  if (db.isTransaction) applyHybridMappingsInTransaction(db, mappings);
+  else
+    importHybridMappings(db, admin, mappings, {
+      sourceMode: options.sourceMode,
+      consent: true,
+    });
   const store = registryStore(db);
-  return writeTransaction(db, () => {
+  const transact = db.isTransaction
+    ? <T>(work: () => T): T => work()
+    : <T>(work: () => T): T => writeTransaction(db, work);
+  return transact(() => {
     const transactional = {
       ...store,
       transact: <T>(write: () => T): T => write(),
@@ -185,6 +212,25 @@ export function populatePlanBackedWorkspace(
           nextId,
           "Schedule review needs management attention.",
         );
+      const environments = cohortSyntheticSources(
+        sources.all("purple_crm"),
+        [
+          {
+            id: nextId,
+            opportunityId: row.opportunityId,
+            type: index % 2 ? "labs" : "traditional",
+          },
+        ],
+        on,
+      );
+      if (environments.deferred.length)
+        throw new WorkspaceError(409, "cohort_environment_crm_missing");
+      const accepted = sourceReconciliation(db, admin.id, options.now).accept([
+        ...environments.evalInstances,
+        ...environments.labs,
+      ]);
+      if (accepted.conflicting || accepted.unmatched)
+        throw new WorkspaceError(409, "cohort_environment_link_failed");
       if (phase >= 4 && index !== 23) {
         const outcome =
           phase === 4
@@ -223,6 +269,16 @@ export function populatePlanBackedWorkspace(
         contributorId,
       });
     });
+    db.prepare("INSERT INTO app_metadata(key, value) VALUES (?, ?)").run(
+      planBackedMetadataKey,
+      JSON.stringify({
+        version: planBackedCohortVersion,
+        generatedAt: options.now,
+      }),
+    );
+    db.prepare(
+      "UPDATE workspace_state SET staged_source_revision=1 WHERE id=1",
+    ).run();
     return { version: planBackedCohortVersion, preparedOn: on, assignments };
   });
 }

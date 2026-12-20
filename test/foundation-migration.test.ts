@@ -109,7 +109,7 @@ test("migration preserves an unversioned legacy database and rejects the wrong m
     );
     assert.equal(
       migrated.prepare("PRAGMA user_version").get()?.user_version,
-      2,
+      3,
     );
     assert.deepEqual(
       migrated
@@ -194,7 +194,7 @@ test("a late migration failure rolls back DDL, seeds, metadata and version", (t)
 
   const retried = openDatabase(path);
   try {
-    assert.equal(retried.prepare("PRAGMA user_version").get()?.user_version, 2);
+    assert.equal(retried.prepare("PRAGMA user_version").get()?.user_version, 3);
     assert.equal(readDatabaseInitializedAt(retried), at);
   } finally {
     retried.close();
@@ -203,10 +203,10 @@ test("a late migration failure rolls back DDL, seeds, metadata and version", (t)
 
 test("forward-only startup refuses a schema version it does not know", (t) => {
   const path = tempPath(t);
-  withRawDb(path, (db) => db.exec("PRAGMA user_version = 3"));
+  withRawDb(path, (db) => db.exec("PRAGMA user_version = 4"));
   assert.throws(() => openDatabase(path), /schema version is not supported/);
   withRawDb(path, (db) => {
-    assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, 3);
+    assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, 4);
     assert.equal(
       db
         .prepare("SELECT 1 FROM sqlite_schema WHERE name = 'app_metadata'")

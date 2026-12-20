@@ -11,14 +11,14 @@ const personas = [
   {
     id: "fixture-se",
     label: "Riley Finch",
-    viewLabel: "Solutions engineer — AMS",
+    viewLabel: "Solutions engineer — Moveworks",
     role: "se",
     team: "fixture-team-dispatch",
   },
   {
     id: "fixture-manager",
     label: "Morgan Reed",
-    viewLabel: "SE manager — AMS",
+    viewLabel: "SE manager — Moveworks",
     role: "manager",
     team: "fixture-team-dispatch",
   },
@@ -104,8 +104,9 @@ export function seedSourcePersonas(database: DatabaseSync) {
         VALUES ('fixture-scope-dispatch', 'AMS', 'US', 'Commercial'),
                ('fixture-scope-observatory', 'EMEA', 'GB', NULL);
       INSERT INTO teams(id, name, org_scope_id)
-        VALUES ('fixture-team-dispatch', 'AMS Solutions Engineering', 'fixture-scope-dispatch'),
-               ('fixture-team-observatory', 'International Solutions Engineering', 'fixture-scope-observatory');
+        VALUES ('fixture-team-dispatch', 'Moveworks', NULL),
+               ('fixture-team-observatory', 'Core', NULL);
+      INSERT OR IGNORE INTO teams(id, name) VALUES ('team-ai-foundry', 'AI Foundry');
     `);
   const addPerson = database.prepare(
     "INSERT INTO people(id, name, role, team_id) VALUES (?, ?, ?, ?)",
@@ -116,7 +117,10 @@ export function seedSourcePersonas(database: DatabaseSync) {
     "fixture-se-observatory",
     "Devon Star",
     "se",
-    "fixture-team-observatory",
+    database.prepare("SELECT source_mode FROM workspace_state WHERE id=1").get()
+      ?.source_mode === "hybrid"
+      ? "fixture-team-dispatch"
+      : "fixture-team-observatory",
   );
   const addPractice = database.prepare(
     "INSERT INTO people(id, name, role, team_id, practice) VALUES (?, ?, 'se', ?, ?)",
@@ -124,26 +128,26 @@ export function seedSourcePersonas(database: DatabaseSync) {
   addPractice.run(
     "practice-foundry-ams",
     "Quinn Vale",
-    "fixture-team-dispatch",
-    "AI Foundry",
+    "team-ai-foundry",
+    null,
   );
   addPractice.run(
     "practice-foundry-international",
     "Rowan Lake",
-    "fixture-team-observatory",
-    "AI Foundry",
+    "team-ai-foundry",
+    null,
   );
   addPractice.run(
     "practice-core-ams",
     "Sage Linden",
-    "fixture-team-dispatch",
-    "Core SE",
+    "fixture-team-observatory",
+    null,
   );
   addPractice.run(
     "practice-core-international",
     "Ellis Cove",
     "fixture-team-observatory",
-    "Core SE",
+    null,
   );
   database
     .prepare("INSERT INTO team_managers(team_id, manager_id) VALUES (?, ?)")

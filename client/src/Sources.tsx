@@ -196,9 +196,11 @@ export function SourcesIntegrationsPage() {
               : " · PurpleSuite records are read only."}
           </p>
           <p>
-            Stage {data.revision}: {stages[data.revision] ?? "Unknown"} ·{" "}
-            {data.requestCount} requests · {data.instanceCount} Eval Instances ·{" "}
-            {data.grantCount} Labs grants
+            {data.environmentScenario === "plan_backed"
+              ? "POV environment records"
+              : `Stage ${data.revision}: ${stages[data.revision] ?? "Unknown"}`}{" "}
+            · {data.requestCount} requests · {data.instanceCount} Eval Instances
+            · {data.grantCount} Labs grants
           </p>
           {feedback}
           <div className="sources-grid">
@@ -231,7 +233,8 @@ export function SourcesIntegrationsPage() {
                   </dl>
                   {attempt?.error && <p role="alert">{attempt.error}</p>}
                   <div className="sources-actions">
-                    {source === "eval_instances" ? (
+                    {source === "eval_instances" &&
+                    data.environmentScenario !== "plan_backed" ? (
                       <>
                         <button
                           type="button"
@@ -538,9 +541,17 @@ export function PovSourcesPanel({
             <p>No linked environments.</p>
           )}
           <ul className="sources-list">
-            {data.environments.map(({ request, instances }) => (
+            {data.environments.map(({ request, instances, provenance }) => (
               <li key={request.externalId}>
                 <strong>Eval Instances request</strong>{" "}
+                <details>
+                  <summary>Source metadata</summary>
+                  <p>
+                    Provenance: {provenance ?? "Unknown"}. Status and dates
+                    describe this source record, not an external provisioning
+                    action.
+                  </p>
+                </details>
                 <code>{request.externalId}</code> · {request.status}
                 {request.requestedOn && ` · Requested ${request.requestedOn}`}
                 <ul>
@@ -562,12 +573,19 @@ export function PovSourcesPanel({
             {data.grants.map((grant) => (
               <li key={grant.id}>
                 <strong>Labs access grant</strong> <code>{grant.id}</code> ·{" "}
+                <details>
+                  <summary>Source metadata</summary>
+                  <p>
+                    Provenance: {grant.provenance ?? "Unknown"}. The access ID
+                    is distinct from its instance/sandbox reference.
+                  </p>
+                </details>
                 {grant.status}
                 {grant.grantedOn && ` · Granted ${grant.grantedOn}`}
                 {grant.endsOn && ` · Ends ${grant.endsOn}`}
                 {grant.sandboxReference && (
                   <p>
-                    Shared sandbox (not an access ID):{" "}
+                    Lab instance / sandbox reference (not an access ID):{" "}
                     <code>{grant.sandboxReference}</code>
                   </p>
                 )}

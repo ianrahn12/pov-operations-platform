@@ -48,6 +48,7 @@ export type IntegrationSourcesView = {
   mode: "offline" | "hybrid";
   seedAnchor: string;
   revision: number;
+  environmentScenario: "plan_backed" | "staged";
   requestCount: number;
   instanceCount: number;
   grantCount: number;
@@ -88,10 +89,12 @@ export type PovSourcesView = {
     "title" | "scope" | "criteria"
   >)[];
   environments: {
+    provenance: SourceModeLabel | null;
     request: EvalRequestRecord;
     instances: EvalInstanceRecord[];
   }[];
   grants: {
+    provenance: SourceModeLabel | null;
     id: string;
     sandboxReference: string | null;
     status: string;

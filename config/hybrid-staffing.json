@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "id": "purple-synthetic-staffing-v1",
+  "id": "purple-synthetic-staffing-v2",
   "approval": {
     "status": "approved",
     "approvedBy": "Ian",
     "approvedOn": "2026-12-20",
-    "proposal": "tasks/TASK-12/mapping-proposal.md",
+    "proposal": "tasks/TASK-14/team-environment-design.md",
     "proposalVersion": 1
   },
   "rows": [
@@ -30,7 +30,7 @@
       "opportunityName": "Aozora Glen Payments | Customer case handoff",
       "accountId": "8dea8984-0dbd-4c66-b19f-dd10d067dc31",
       "accountName": "Aozora Glen Payments",
-      "teamId": "fixture-team-observatory",
+      "teamId": "fixture-team-dispatch",
       "primeSeId": "fixture-se-observatory"
     },
     {
@@ -38,7 +38,7 @@
       "opportunityName": "Aozora Glen Payments | Knowledge answer quality",
       "accountId": "8dea8984-0dbd-4c66-b19f-dd10d067dc31",
       "accountName": "Aozora Glen Payments",
-      "teamId": "fixture-team-observatory",
+      "teamId": "fixture-team-dispatch",
       "primeSeId": "fixture-se-observatory"
     },
     {
@@ -46,7 +46,7 @@
       "opportunityName": "Banksia Field Logistics | Employee request intake",
       "accountId": "dc02f950-0941-4a1c-a689-c3783ad33fe2",
       "accountName": "Banksia Field Logistics",
-      "teamId": "fixture-team-observatory",
+      "teamId": "fixture-team-dispatch",
       "primeSeId": "fixture-se-observatory"
     },
     {
@@ -54,7 +54,7 @@
       "opportunityName": "Banksia Field Logistics | Service desk triage",
       "accountId": "dc02f950-0941-4a1c-a689-c3783ad33fe2",
       "accountName": "Banksia Field Logistics",
-      "teamId": "fixture-team-observatory",
+      "teamId": "fixture-team-dispatch",
       "primeSeId": "fixture-se-observatory"
     },
     {
@@ -110,7 +110,7 @@
       "opportunityName": "Indus Lantern Retail | Policy self-service",
       "accountId": "ae33ba73-9cc4-4f5d-8919-94037062916a",
       "accountName": "Indus Lantern Retail",
-      "teamId": "fixture-team-observatory",
+      "teamId": "fixture-team-dispatch",
       "primeSeId": "fixture-se-observatory"
     },
     {
@@ -142,7 +142,7 @@
       "opportunityName": "Koruvale Health Collective | New hire service access",
       "accountId": "67691022-a068-4d12-91c6-88f4aeded69d",
       "accountName": "Koruvale Health Collective",
-      "teamId": "fixture-team-observatory",
+      "teamId": "fixture-team-dispatch",
       "primeSeId": "fixture-se-observatory"
     },
     {
@@ -174,7 +174,7 @@
       "opportunityName": "Miraefield Media Lab | Employee request intake",
       "accountId": "b61d3557-d630-4df5-a4d6-8d0f87306ca7",
       "accountName": "Miraefield Media Lab",
-      "teamId": "fixture-team-observatory",
+      "teamId": "fixture-team-dispatch",
       "primeSeId": "fixture-se-observatory"
     },
     {
@@ -182,7 +182,7 @@
       "opportunityName": "Miraefield Media Lab | Incident visibility",
       "accountId": "b61d3557-d630-4df5-a4d6-8d0f87306ca7",
       "accountName": "Miraefield Media Lab",
-      "teamId": "fixture-team-observatory",
+      "teamId": "fixture-team-dispatch",
       "primeSeId": "fixture-se-observatory"
     },
     {
@@ -190,7 +190,7 @@
       "opportunityName": "Moorhaven Risk Partners | Customer case handoff",
       "accountId": "08dbf49b-3f80-4a4e-ab29-f3089f93cf61",
       "accountName": "Moorhaven Risk Partners",
-      "teamId": "fixture-team-observatory",
+      "teamId": "fixture-team-dispatch",
       "primeSeId": "fixture-se-observatory"
     },
     {
@@ -198,7 +198,7 @@
       "opportunityName": "Moorhaven Risk Partners | Incident visibility",
       "accountId": "08dbf49b-3f80-4a4e-ab29-f3089f93cf61",
       "accountName": "Moorhaven Risk Partners",
-      "teamId": "fixture-team-observatory",
+      "teamId": "fixture-team-dispatch",
       "primeSeId": "fixture-se-observatory"
     },
     {
@@ -206,7 +206,7 @@
       "opportunityName": "Nordbrynn Health Labs | Incident visibility",
       "accountId": "bbe0a11f-3f43-42f8-a407-ec81ed0be0d8",
       "accountName": "Nordbrynn Health Labs",
-      "teamId": "fixture-team-observatory",
+      "teamId": "fixture-team-dispatch",
       "primeSeId": "fixture-se-observatory"
     },
     {
@@ -214,7 +214,7 @@
       "opportunityName": "Nordbrynn Health Labs | Policy self-service",
       "accountId": "bbe0a11f-3f43-42f8-a407-ec81ed0be0d8",
       "accountName": "Nordbrynn Health Labs",
-      "teamId": "fixture-team-observatory",
+      "teamId": "fixture-team-dispatch",
       "primeSeId": "fixture-se-observatory"
     },
     {
@@ -222,7 +222,7 @@
       "opportunityName": "Orchid Span Technology | Multilingual employee help",
       "accountId": "3bcf2603-3be4-49b0-8df3-8b0d710a947c",
       "accountName": "Orchid Span Technology",
-      "teamId": "fixture-team-observatory",
+      "teamId": "fixture-team-dispatch",
       "primeSeId": "fixture-se-observatory"
     },
     {
@@ -238,7 +238,7 @@
       "opportunityName": "Rowan Quay University | Service desk triage",
       "accountId": "833e4486-bd38-47ad-b575-4c173789e73d",
       "accountName": "Rowan Quay University",
-      "teamId": "fixture-team-observatory",
+      "teamId": "fixture-team-dispatch",
       "primeSeId": "fixture-se-observatory"
     },
     {
@@ -262,7 +262,7 @@
       "opportunityName": "Silberquell Instruments | Multilingual employee help",
       "accountId": "e80344c6-c6b8-4c20-9f09-415ef1f9eac1",
       "accountName": "Silberquell Instruments",
-      "teamId": "fixture-team-observatory",
+      "teamId": "fixture-team-dispatch",
       "primeSeId": "fixture-se-observatory"
     },
     {
@@ -278,7 +278,7 @@
       "opportunityName": "Valemont Signal Works | Operations request reconciliation",
       "accountId": "85433bd2-09e1-419e-8599-e0c245a0c9ba",
       "accountName": "Valemont Signal Works",
-      "teamId": "fixture-team-observatory",
+      "teamId": "fixture-team-dispatch",
       "primeSeId": "fixture-se-observatory"
     },
     {
@@ -286,7 +286,7 @@
       "opportunityName": "Valemont Signal Works | Operations request reconciliation",
       "accountId": "85433bd2-09e1-419e-8599-e0c245a0c9ba",
       "accountName": "Valemont Signal Works",
-      "teamId": "fixture-team-observatory",
+      "teamId": "fixture-team-dispatch",
       "primeSeId": "fixture-se-observatory"
     },
     {
@@ -294,7 +294,7 @@
       "opportunityName": "Veldhaven Service Cooperative | Policy self-service",
       "accountId": "c0c170a6-3d60-4521-932e-e92700da5d17",
       "accountName": "Veldhaven Service Cooperative",
-      "teamId": "fixture-team-observatory",
+      "teamId": "fixture-team-dispatch",
       "primeSeId": "fixture-se-observatory"
     }
   ]

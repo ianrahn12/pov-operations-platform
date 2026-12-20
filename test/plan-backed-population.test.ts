@@ -4,7 +4,12 @@ import { test } from "node:test";
 import { populatePlanBackedWorkspace } from "../src/application/plan-backed-population.ts";
 import type { HybridMappingSet } from "../src/application/hybrid-mappings.ts";
 import { sourceReconciliation } from "../src/application/source-reconciliation.ts";
-import { initializeSourceWorkspace } from "../src/application/workspace-sources.ts";
+import {
+  initializeSourceWorkspace,
+  createWorkspaceSources,
+} from "../src/application/workspace-sources.ts";
+import { sourceStore } from "../src/db/source-store.ts";
+import { workspaceResetConfirmation } from "../src/contracts/source-workspace.ts";
 import { createRegistry } from "../src/application/registry.ts";
 import { openDatabase } from "../src/db/database.ts";
 import { registryStore } from "../src/db/registry-store.ts";
@@ -77,6 +82,19 @@ async function baseline() {
       ...plans,
     ] as SourceRecord[]),
   );
+  writeTransaction(db, () =>
+    sourceStore(db).finish("purple_crm", "hybrid", "live", {
+      status: "succeeded",
+      error: null,
+      startedAt: now,
+      finishedAt: now,
+      processed: 60,
+      matched: 60,
+      added: 60,
+      conflicting: 0,
+      unmatched: 0,
+    }),
+  );
   return { db, mappings };
 }
 test("24 POV cohort uses accepted sources, exact CRM names and 12/12 staffing through normal use cases", async (t) => {
@@ -88,7 +106,7 @@ test("24 POV cohort uses accepted sources, exact CRM names and 12/12 staffing th
   const before = JSON.stringify(
     db
       .prepare(
-        "SELECT * FROM source_records ORDER BY source_system, external_id",
+        "SELECT * FROM source_records WHERE source_system IN ('purple_crm','purple_pages') ORDER BY source_system, external_id",
       )
       .all(),
   );
@@ -109,14 +127,14 @@ test("24 POV cohort uses accepted sources, exact CRM names and 12/12 staffing th
   assert.equal(result.assignments.filter((r) => r.contributorId).length, 12);
   const practices = db
     .prepare(
-      "SELECT p.practice, COUNT(*) AS n FROM pov_contributors c JOIN people p ON p.id=c.se_id GROUP BY p.practice ORDER BY p.practice",
+      "SELECT t.name AS practice, COUNT(*) AS n FROM pov_contributors c JOIN people p ON p.id=c.se_id JOIN teams t ON t.id=p.team_id GROUP BY t.name ORDER BY t.name",
     )
     .all();
   assert.deepEqual(
     practices.map((r) => [r.practice, r.n]),
     [
       ["AI Foundry", 6],
-      ["Core SE", 6],
+      ["Core", 6],
     ],
   );
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM pov_effort").get()?.n, 36);
@@ -159,7 +177,7 @@ test("24 POV cohort uses accepted sources, exact CRM names and 12/12 staffing th
     JSON.stringify(
       db
         .prepare(
-          "SELECT * FROM source_records ORDER BY source_system, external_id",
+          "SELECT * FROM source_records WHERE source_system IN ('purple_crm','purple_pages') ORDER BY source_system, external_id",
         )
         .all(),
     ),
@@ -180,6 +198,168 @@ test("24 POV cohort uses accepted sources, exact CRM names and 12/12 staffing th
   );
   assert.equal(fetch.mock.callCount(), 0);
 });
+test("canonical environments replay and reset without new POVs or authoritative source changes", async (t) => {
+  const network = t.mock.method(globalThis, "fetch", () => {
+    throw new Error("network_forbidden");
+  });
+  const { db, mappings } = await baseline();
+  t.after(() => db.close());
+  writeTransaction(db, () =>
+    sourceStore(db).flag(
+      { source: "purple_pages", externalId: "known-rejected" },
+      {
+        kind: "conflicting",
+        details: "Ambiguous name pair",
+        povId: null,
+        opportunityId: null,
+      },
+      now,
+    ),
+  );
+  const result = populatePlanBackedWorkspace(db, admin, mappings, {
+    sourceMode: "hybrid",
+    consent: true,
+    now,
+  });
+  const api = createWorkspaceSources(
+    db,
+    { sourceMode: "hybrid" },
+    {
+      now: () => now,
+      adapters: {
+        purple_crm: {
+          source: "purple_crm",
+          pull: async () => {
+            throw new Error("network_forbidden");
+          },
+        },
+        purple_pages: {
+          source: "purple_pages",
+          pull: async () => {
+            throw new Error("network_forbidden");
+          },
+        },
+      },
+    },
+  );
+  const identity = () =>
+    JSON.stringify(
+      db
+        .prepare(
+          "SELECT source_system, external_id, pov_id FROM environment_links ORDER BY source_system, external_id",
+        )
+        .all(),
+    );
+  const authoritative = () =>
+    JSON.stringify(
+      db
+        .prepare(
+          "SELECT * FROM source_records WHERE source_system IN ('purple_crm','purple_pages') ORDER BY source_system, external_id",
+        )
+        .all(),
+    );
+  const originalLinks = identity();
+  const originalSources = authoritative();
+  for (const row of result.assignments) {
+    const view = api.povSources(admin, row.povId);
+    const pov = registryStore(db).find(row.povId);
+    if (pov?.type === "traditional") {
+      assert.equal(view.environments.length, 1);
+      assert.equal(view.grants.length, 0);
+      assert.deepEqual(
+        view.environments[0].instances.map((i) => i.platform).sort(),
+        ["moveworks", "servicenow"],
+      );
+      assert.equal(view.environments[0].provenance, "synthetic");
+    } else {
+      assert.equal(view.environments.length, 0);
+      assert.equal(view.grants.length, 1);
+      assert.notEqual(view.grants[0].id, view.grants[0].sandboxReference);
+      assert.equal(view.grants[0].provenance, "synthetic");
+    }
+    assert.equal(pov?.teamName, "Moveworks");
+  }
+  for (const action of ["sync", "replay", "advance"] as const) {
+    const view = await api.sync(admin, "eval_instances", action);
+    assert.equal(
+      view.sources.find((s) => s.source === "eval_instances")?.attempt?.status,
+      "succeeded",
+    );
+    assert.equal(view.requestCount, 12);
+    assert.equal(view.instanceCount, 24);
+    await api.sync(admin, "labs");
+    assert.equal(identity(), originalLinks);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM povs").get()?.n, 24);
+  }
+  const open = result.assignments.find((row) => {
+    const pov = registryStore(db).find(row.povId);
+    return pov?.type === "traditional" && pov.lifecycle !== "closed";
+  });
+  assert.ok(open);
+  const request = api.povSources(admin, open.povId).environments[0].request;
+  api.resolution(
+    admin,
+    { source: "eval_instances", externalId: request.externalId },
+    { disposition: "unlink", reason: "Incorrect request association" },
+    open.povId,
+  );
+  await api.sync(admin, "eval_instances");
+  assert.equal(api.povSources(admin, open.povId).environments.length, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM povs").get()?.n, 24);
+  const closed = result.assignments.find(
+    (row) => registryStore(db).find(row.povId)?.lifecycle === "closed",
+  );
+  assert.ok(closed);
+  const originalRequest = sourceStore(db)
+    .all("eval_instances")
+    .find(
+      (r) => r.kind === "eval_request" && r.canonicalPovId === closed.povId,
+    );
+  assert.ok(originalRequest?.kind === "eval_request");
+  const rejected = writeTransaction(db, () =>
+    sourceReconciliation(db, admin.id, now).accept([
+      {
+        ...originalRequest,
+        key: { source: "eval_instances", externalId: "new-closed-request" },
+      },
+    ]),
+  );
+  assert.equal(rejected.conflicting, 1);
+  assert.equal(
+    sourceStore(db).read({
+      source: "eval_instances",
+      externalId: "new-closed-request",
+    }),
+    undefined,
+  );
+  await api.reset(admin, workspaceResetConfirmation);
+  assert.equal(identity(), originalLinks);
+  assert.equal(authoritative(), originalSources);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM povs").get()?.n, 24);
+  assert.equal(
+    db.prepare("SELECT COUNT(*) AS n FROM eval_requests").get()?.n,
+    12,
+  );
+  assert.equal(
+    db.prepare("SELECT COUNT(*) AS n FROM eval_instances").get()?.n,
+    24,
+  );
+  assert.equal(
+    db.prepare("SELECT COUNT(*) AS n FROM labs_grants").get()?.n,
+    12,
+  );
+  assert.equal(
+    db
+      .prepare(
+        "SELECT COUNT(*) AS n FROM reconciliation_issues WHERE external_id='known-rejected' AND status='open'",
+      )
+      .get()?.n,
+    1,
+  );
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+  assert.equal(network.mock.callCount(), 0);
+});
+
 test("late cohort failure rolls back local operations and preserves accepted source records", async (t) => {
   const { db, mappings } = await baseline();
   t.after(() => db.close());

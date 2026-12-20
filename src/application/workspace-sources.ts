@@ -49,6 +49,12 @@ import {
   PurpleReadError,
 } from "../sources/purple/index.ts";
 import { stagedSyntheticSources } from "../sources/staged-synthetic.ts";
+import { cohortSyntheticSources } from "../sources/cohort-synthetic.ts";
+import {
+  planBackedScenario,
+  planBackedMetadataKey,
+  populatePlanBackedWorkspace,
+} from "./plan-backed-population.ts";
 import { requireAdministrator, WorkspaceError } from "./registry.ts";
 import { sourceReconciliation } from "./source-reconciliation.ts";
 import {
@@ -140,6 +146,9 @@ export function createWorkspaceSources(
       store.attempt("purple_crm")?.status !== "succeeded";
     return {
       ...registry.integration(),
+      environmentScenario: planBackedScenario(database)
+        ? "plan_backed"
+        : "staged",
       mode,
       grantCount: Number(
         database.prepare("SELECT COUNT(*) AS n FROM labs_grants").get()?.n,
@@ -178,6 +187,25 @@ export function createWorkspaceSources(
   }
 
   function synthetic(revision: number, anchor: string) {
+    const scenario = planBackedScenario(database);
+    if (scenario) {
+      const targets = database
+        .prepare(
+          "SELECT id, opportunity_id AS opportunityId, type FROM povs WHERE id LIKE 'plan-backed-v1:%' ORDER BY id",
+        )
+        .all() as {
+        id: string;
+        opportunityId: string;
+        type: "traditional" | "labs";
+      }[];
+      if (targets.length !== 24)
+        throw new Error("plan_backed_cohort_incomplete");
+      return cohortSyntheticSources(
+        store.all("purple_crm"),
+        targets,
+        scenario.generatedAt.slice(0, 10),
+      );
+    }
     return stagedSyntheticSources(store.all("purple_crm"), revision, anchor);
   }
 
@@ -468,8 +496,20 @@ export function createWorkspaceSources(
             ]
           : [];
       }),
-      environments: registry.environments(povId),
-      grants,
+      environments: registry.environments(povId).map((group) => ({
+        ...group,
+        provenance:
+          store.read({
+            source: "eval_instances",
+            externalId: group.request.externalId,
+          })?.provenance ?? null,
+      })),
+      grants: grants.map((grant) => ({
+        ...grant,
+        provenance:
+          store.read({ source: "labs", externalId: grant.id })?.provenance ??
+          null,
+      })),
     };
   }
 
@@ -622,18 +662,27 @@ export function createWorkspaceSources(
       const baseline =
         mode === "offline" ? await readOfflineFixtureBaseline() : undefined;
       const state = workspaceState(database);
+      const cohort =
+        mode === "hybrid" ? planBackedScenario(database) : undefined;
       writeTransaction(database, () => {
         const mappings =
           mode === "hybrid" ? storedHybridMappings(database) : undefined;
         database
           .prepare("DELETE FROM app_metadata WHERE key=?")
           .run(populationMetadataKey);
+        database
+          .prepare("DELETE FROM app_metadata WHERE key=?")
+          .run(planBackedMetadataKey);
+        database.exec(
+          cohort
+            ? "DELETE FROM reconciliation_issues WHERE source_system IS NOT 'purple_pages'"
+            : "DELETE FROM reconciliation_issues",
+        );
         database.exec(`
           DELETE FROM app_metadata WHERE key = 'compact_demo_setup';
           DELETE FROM notifications;
           DELETE FROM risk_rules;
           DELETE FROM link_decisions;
-          DELETE FROM reconciliation_issues;
           UPDATE plan_links SET pov_id = NULL;
           DELETE FROM povs;
           DELETE FROM products WHERE id <> 'moveworks';
@@ -663,7 +712,13 @@ export function createWorkspaceSources(
         } else {
           seedSourcePersonas(database);
           if (mappings) applyHybridMappingsInTransaction(database, mappings);
-          if (store.lastSuccess("purple_crm")) {
+          if (cohort && mappings) {
+            populatePlanBackedWorkspace(database, actor, mappings, {
+              sourceMode: "hybrid",
+              consent: true,
+              now: cohort.generatedAt,
+            });
+          } else if (store.lastSuccess("purple_crm")) {
             const rebuilt = synthetic(
               1,
               state.seedAnchor ?? FIXTURE_SEED_ANCHOR,
