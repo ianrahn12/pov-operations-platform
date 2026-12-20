@@ -1,4 +1,5 @@
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import {
   type ErrorRequestHandler,
   type Request,
@@ -27,10 +28,14 @@ function cookie(request: Request) {
 }
 
 function signInPage(failed = false) {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>POV Operations Platform sign-in</title></head><body><main>
-<h1>Sign in</h1><p>Switching views changes what you can see. Views are not individual accounts.</p>
-${failed ? '<p role="alert">Sign-in could not be completed. Check your access code or try again later.</p>' : ""}
-<form method="post" action="/sign-in"><label>Shared access code <input type="password" name="password" autocomplete="current-password" required maxlength="256"></label> <button type="submit">Sign in</button></form>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in | Factory | POV Operations Platform</title><link rel="stylesheet" href="/sign-in.css"></head><body><main>
+<section class="sign-in-card" aria-labelledby="sign-in-heading">
+<header class="brand-lockup"><p class="brand">Factory</p><p class="brand-context">POV Operations Platform</p></header>
+<h1 id="sign-in-heading">Sign in</h1><p class="intro">Enter your shared access code to continue.</p>
+${failed ? '<p class="sign-in-error" role="alert">Sign-in could not be completed. Check your access code or try again later.</p>' : ""}
+<form method="post" action="/sign-in"><label for="access-code">Shared access code</label><input id="access-code" type="password" name="password" autocomplete="current-password" required maxlength="256" aria-describedby="access-help"><button type="submit">Sign in</button></form>
+<p class="access-help" id="access-help">Switching views changes what you can see. Views are not individual accounts.</p>
+</section>
 </main></body></html>`;
 }
 
@@ -111,6 +116,10 @@ export function createDemoAccess(
   };
   router.use(boundary);
 
+  // Sign-in styles must load before a session exists, without relaxing the CSP.
+  router.get("/sign-in.css", (_request, response) => {
+    response.sendFile(fileURLToPath(new URL("./sign-in.css", import.meta.url)));
+  });
   router.get("/sign-in", (_request, response) => sendSignInPage(response, 200));
   router.post(
     "/sign-in",

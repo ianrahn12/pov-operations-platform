@@ -1,0 +1,128 @@
+:root {
+  color-scheme: light;
+  color: #242320;
+  background: #f6f4f0;
+  font:
+    1rem / 1.55 system-ui,
+    sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  display: grid;
+  align-content: center;
+  width: min(100%, 30rem);
+  min-height: 100svh;
+  margin: 0 auto;
+  padding: 2rem 1.25rem;
+}
+
+.brand-lockup {
+  margin-bottom: 2rem;
+  border-left: 3px solid #bc481b;
+  padding-left: 1rem;
+}
+
+.brand {
+  margin: 0;
+  font-size: 1.9rem;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.06em;
+}
+
+.brand-context {
+  margin: 0.3rem 0 0;
+  color: #65615b;
+  font-size: 0.85rem;
+}
+
+.sign-in-card {
+  padding: clamp(1.25rem, 5vw, 2.25rem);
+  background: #fff;
+  border: 1px solid #e3dfd8;
+  border-radius: 1rem;
+  box-shadow: 0 12px 40px #24232008;
+}
+
+h1 {
+  margin: 0;
+  font-size: 2rem;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+}
+
+.intro {
+  margin: 0.75rem 0 1.75rem;
+  color: #65615b;
+}
+
+form {
+  display: grid;
+  gap: 0.6rem;
+}
+
+label {
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+input,
+button {
+  width: 100%;
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0.65rem 0.85rem;
+  font: inherit;
+  border-radius: 0.5rem;
+}
+
+input {
+  color: inherit;
+  background: #faf9f6;
+  border: 1px solid #8a847b;
+}
+
+button {
+  margin-top: 0.65rem;
+  color: #fff;
+  background: #a83b14;
+  border: 1px solid #a83b14;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #8b3011;
+  border-color: #8b3011;
+}
+
+:focus-visible {
+  outline: 2px solid #a83b14;
+  outline-offset: 4px;
+}
+
+.access-help {
+  margin: 1.5rem 0 0;
+  padding-top: 1.25rem;
+  border-top: 1px solid #e3dfd8;
+  color: #65615b;
+  font-size: 0.85rem;
+}
+
+.sign-in-error {
+  margin: 0 0 1.25rem;
+  padding: 0.85rem 1rem;
+  color: #9a2929;
+  background: #fff4f3;
+  border: 1px solid #e8bbb5;
+  border-radius: 0.5rem;
+  overflow-wrap: anywhere;
+}

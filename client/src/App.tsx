@@ -61,7 +61,10 @@ export function App() {
 
   return (
     <main>
-      <p className="eyebrow">POV Operations Platform</p>
+      <div className="brand-lockup status-brand">
+        <p className="brand">Factory</p>
+        <p className="brand-context">POV Operations Platform</p>
+      </div>
       <h1>Service status</h1>
       <p className="intro">SQLite readiness from the Express API.</p>
       <section aria-labelledby="status-heading">

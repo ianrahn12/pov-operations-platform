@@ -12,7 +12,7 @@
 
 .sources-grid > section,
 .sources-list > li {
-  border: 1px solid #dae2e8;
+  border: 1px solid var(--border);
   border-radius: 0.6rem;
   padding: 1rem;
 }

@@ -482,8 +482,9 @@ export function WorkspaceApp() {
   return (
     <main className="workspace">
       <header className="workspace-header">
-        <div>
-          <p className="brand">POV Operations Platform</p>
+        <div className="brand-lockup">
+          <p className="brand">Factory</p>
+          <p className="brand-context">POV Operations Platform</p>
         </div>
         <Loaded state={directory}>
           {({ personas }) => (

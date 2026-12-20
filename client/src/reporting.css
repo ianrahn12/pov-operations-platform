@@ -14,7 +14,7 @@
   min-width: 0;
 }
 .workspace .report-filter-disclosure > summary {
-  color: #485a70;
+  color: var(--muted);
   font-weight: 650;
   margin-top: 0;
 }
@@ -38,7 +38,7 @@
   max-width: none;
   margin: 0;
   padding: 0.25rem 0.6rem;
-  border: 1px solid #d8e2eb;
+  border: 1px solid var(--border);
   border-radius: 0.4rem;
 }
 .report-choice legend {
@@ -72,7 +72,7 @@
   min-width: 0;
 }
 .report-note {
-  color: #485a70;
+  color: var(--muted);
   font-size: 0.92rem;
 }
 .report-actions {
@@ -89,7 +89,7 @@
 .report-metrics li,
 .report-rows li,
 .report-breakdown details {
-  border: 1px solid #d8e2eb;
+  border: 1px solid var(--border);
   border-radius: 0.55rem;
   overflow-wrap: anywhere;
 }
@@ -106,14 +106,14 @@
   text-decoration: underline;
 }
 .report-metrics strong {
-  color: #182638;
+  color: var(--text);
   font-size: 1.32rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
 }
 .report-metrics small,
 .report-rows small {
-  color: #485a70;
+  color: var(--muted);
 }
 .report-rows,
 .report-breakdown {
