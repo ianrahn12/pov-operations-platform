@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { BootstrapInfo } from "../../src/contracts/bootstrap.ts";
+import { WorkspaceApp } from "./Workspace.tsx";
 
 type Status =
   | { kind: "loading" }
@@ -56,30 +57,18 @@ function ServiceStatus() {
 
 export function App() {
   const onStatusPage = /^\/status\/?$/i.test(window.location.pathname);
+  if (!onStatusPage) return <WorkspaceApp />;
 
   return (
     <main>
-      <p className="eyebrow">Local scaffold</p>
-      <h1>{onStatusPage ? "Service status" : "POV Operations Platform"}</h1>
-      <p className="intro">
-        {onStatusPage
-          ? "SQLite readiness from the Express API."
-          : "A workspace for managing proofs of value and reconciling their source records."}
-      </p>
+      <p className="eyebrow">POV Operations Platform</p>
+      <h1>Service status</h1>
+      <p className="intro">SQLite readiness from the Express API.</p>
       <section aria-labelledby="status-heading">
-        <h2 id="status-heading">
-          {onStatusPage ? "Database" : "Service status"}
-        </h2>
+        <h2 id="status-heading">Database</h2>
         <ServiceStatus />
-        {!onStatusPage && (
-          <p>
-            Registry, reconciliation, and reporting are not implemented yet.
-          </p>
-        )}
         <div className="service-links">
-          <a href={onStatusPage ? "/" : "/status"}>
-            {onStatusPage ? "Back to overview" : "View service status"}
-          </a>
+          <a href="/">Back to overview</a>
           <a href="/healthz">Check database health</a>
         </div>
       </section>

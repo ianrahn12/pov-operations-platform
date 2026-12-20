@@ -1,6 +1,6 @@
 # POV Operations Platform
 
-Local foundation for the POV Operations Platform MVP. Express serves a React/TypeScript client built with Vite, a same-origin bootstrap API, and a SQLite-backed health check in one process. The scaffold does not yet implement the registry, persona switching, source adapters, reconciliation, reporting, or deployment.
+The local Offline fixture mode includes a fictional persona switcher, a scoped POV registry, and the first fixed Eval Instances sync. Express serves the React/TypeScript client, JSON API, and SQLite health check in one process. The walking skeleton does not enable live sources, full reconciliation, reporting, or deployment.
 
 - [Business requirements](<POV_Operations_Business_Requirements (1).md>)
 - [Technical plan and approved decisions](docs/technical-plan.md)
@@ -24,7 +24,14 @@ npm.cmd start
 
 On other platforms use `npm` in place of `npm.cmd`. Vite builds the client into `dist/client`; Node runs the server TypeScript source directly. No Vite process is needed after building.
 
-Open `http://127.0.0.1:3000`. The React page reads the SQLite initialization timestamp from `GET /api/bootstrap`; **View service status** opens `/status` on the same server. **Check database health** opens `/healthz`, which returns `{"status":"ok"}` when the initialized database is readable, or `503` with `{"status":"unavailable"}` otherwise. The probe exposes only status. Press Ctrl+C to stop the service.
+Open `http://127.0.0.1:3000`. To rehearse on a fresh database, set `SOURCE_MODE=offline` and `DB_PATH` to a new local SQLite path before `npm.cmd start`:
+
+1. Select **SE · Riley Finch** and register a distinct Planned POV on the Dispatch Helpdesk opportunity. Moveworks is assigned automatically. This record is separate from the seeded **Lantern Dispatch evaluation**.
+2. Select **SE Manager · Morgan Reed**, open **Lantern Dispatch evaluation**, and assign Riley Finch.
+3. Select **Administrator · Casey Brook** and run **Sync first Eval Instance** in Integrations. Re-run it to confirm there is still one request and one instance. The sync does not create a POV or change its execution lifecycle.
+4. Return to **SE · Riley Finch**, open the same Lantern POV, and record a closure. The detail page shows the saved accountability and team. On server restart, select a persona again to see the persisted state.
+
+The baseline is seeded once with anchor `2026-06-15`. The persona switcher is a simulation, not authentication. It is only mounted when Offline fixture mode is bound to loopback. **Service status** opens `/status`; `/healthz` returns `{"status":"ok"}` when the initialized database is readable, or `503` otherwise. Press Ctrl+C to stop the server.
 
 ## Server configuration
 
