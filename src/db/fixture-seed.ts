@@ -11,14 +11,14 @@ const personas = [
   {
     id: "fixture-se",
     label: "Riley Finch",
-    viewLabel: "Solutions engineer — Dispatch",
+    viewLabel: "Solutions engineer — AMS",
     role: "se",
     team: "fixture-team-dispatch",
   },
   {
     id: "fixture-manager",
     label: "Morgan Reed",
-    viewLabel: "SE manager — Dispatch",
+    viewLabel: "SE manager — AMS",
     role: "manager",
     team: "fixture-team-dispatch",
   },
@@ -104,8 +104,8 @@ export function seedSourcePersonas(database: DatabaseSync) {
         VALUES ('fixture-scope-dispatch', 'AMS', 'US', 'Commercial'),
                ('fixture-scope-observatory', 'EMEA', 'GB', NULL);
       INSERT INTO teams(id, name, org_scope_id)
-        VALUES ('fixture-team-dispatch', 'Dispatch SE', 'fixture-scope-dispatch'),
-               ('fixture-team-observatory', 'Observatory SE', 'fixture-scope-observatory');
+        VALUES ('fixture-team-dispatch', 'AMS Solutions Engineering', 'fixture-scope-dispatch'),
+               ('fixture-team-observatory', 'International Solutions Engineering', 'fixture-scope-observatory');
     `);
   const addPerson = database.prepare(
     "INSERT INTO people(id, name, role, team_id) VALUES (?, ?, ?, ?)",
@@ -117,6 +117,33 @@ export function seedSourcePersonas(database: DatabaseSync) {
     "Devon Star",
     "se",
     "fixture-team-observatory",
+  );
+  const addPractice = database.prepare(
+    "INSERT INTO people(id, name, role, team_id, practice) VALUES (?, ?, 'se', ?, ?)",
+  );
+  addPractice.run(
+    "practice-foundry-ams",
+    "Quinn Vale",
+    "fixture-team-dispatch",
+    "AI Foundry",
+  );
+  addPractice.run(
+    "practice-foundry-international",
+    "Rowan Lake",
+    "fixture-team-observatory",
+    "AI Foundry",
+  );
+  addPractice.run(
+    "practice-core-ams",
+    "Sage Linden",
+    "fixture-team-dispatch",
+    "Core SE",
+  );
+  addPractice.run(
+    "practice-core-international",
+    "Ellis Cove",
+    "fixture-team-observatory",
+    "Core SE",
   );
   database
     .prepare("INSERT INTO team_managers(team_id, manager_id) VALUES (?, ?)")

@@ -18,6 +18,8 @@ import type {
   PovDetail,
   RegistryEffort,
   RegistryRow,
+  ContributorCandidate,
+  StaffingCandidate,
 } from "../contracts/registry.ts";
 import type { EvalPlatform } from "../contracts/sources.ts";
 import {
@@ -116,17 +118,19 @@ export function registryStore(database: DatabaseSync) {
     contributorDetails: (id: string) =>
       database
         .prepare(`
-        SELECT c.pov_id AS povId, c.se_id AS seId, c.kind, c.assigned_at AS assignedAt, p.name
+        SELECT c.pov_id AS povId, c.se_id AS seId, c.kind, c.assigned_at AS assignedAt, p.name,
+          p.practice, p.team_id AS teamId, t.name AS teamName
         FROM pov_contributors c JOIN people p ON p.id = c.se_id
+        LEFT JOIN teams t ON t.id = p.team_id
         WHERE c.pov_id = ? ORDER BY c.kind, p.name, p.id
       `)
         .all(id) as PovDetail["contributors"],
     people: () =>
       database
         .prepare(
-          "SELECT id, name, team_id AS teamId FROM people WHERE role = 'se' ORDER BY name, id",
+          "SELECT p.id, p.name, p.practice, p.team_id AS teamId, t.name AS teamName FROM people p LEFT JOIN teams t ON t.id = p.team_id WHERE p.role = 'se' ORDER BY p.name, p.id",
         )
-        .all() as { id: string; name: string; teamId: string | null }[],
+        .all() as ContributorCandidate[],
     managerIds: (id: string) =>
       database
         .prepare(
@@ -193,6 +197,7 @@ export function registryStore(database: DatabaseSync) {
       at: string,
       nextId: () => string,
     ) {
+      const previousCriteria = this.criteria(id);
       database
         .prepare(`
         UPDATE povs SET name = ?, lifecycle = ?, planned_start_on = ?, actual_start_on = ?,
@@ -214,10 +219,18 @@ export function registryStore(database: DatabaseSync) {
         );
       database.prepare("DELETE FROM success_criteria WHERE pov_id = ?").run(id);
       const add = database.prepare(`
-        INSERT INTO success_criteria(id, pov_id, text, target, mandatory, result, evidence, position)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO success_criteria(id, pov_id, text, target, mandatory, result, evidence, position,
+          source_plan_id, source_revision, source_criterion_id, source_position)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       for (const [position, criterion] of input.criteria.entries()) {
+        const prior = previousCriteria[position];
+        const source =
+          prior?.text === criterion.text &&
+          prior.target === criterion.target &&
+          prior.mandatory === criterion.mandatory
+            ? prior.source
+            : null;
         add.run(
           nextId(),
           id,
@@ -227,6 +240,10 @@ export function registryStore(database: DatabaseSync) {
           criterion.result,
           criterion.evidence,
           position,
+          source?.planId ?? null,
+          source?.revision ?? null,
+          source?.criterionId ?? null,
+          source?.position ?? null,
         );
       }
       database
@@ -306,9 +323,9 @@ export function registryStore(database: DatabaseSync) {
     candidates: (teamId: string) =>
       database
         .prepare(
-          "SELECT id, name FROM people WHERE role = 'se' AND team_id = ? ORDER BY name, id",
+          "SELECT id, name, practice FROM people WHERE role = 'se' AND team_id = ? ORDER BY name, id",
         )
-        .all(teamId) as { id: string; name: string }[],
+        .all(teamId) as StaffingCandidate[],
     teams: () =>
       database
         .prepare("SELECT id, name FROM teams ORDER BY name, id")
@@ -335,13 +352,39 @@ export function registryStore(database: DatabaseSync) {
     criteria(id: string): SuccessCriterion[] {
       const rows = database
         .prepare(`
-        SELECT id, pov_id AS povId, text, target, mandatory, result, evidence, position
+        SELECT id, pov_id AS povId, text, target, mandatory, result, evidence, position,
+          source_plan_id AS sourcePlanId, source_revision AS sourceRevision,
+          source_criterion_id AS sourceCriterionId, source_position AS sourcePosition
         FROM success_criteria WHERE pov_id = ? ORDER BY position, id
       `)
         .all(id) as (Omit<SuccessCriterion, "mandatory"> & {
         mandatory: number;
+        sourcePlanId: string | null;
+        sourceRevision: string | null;
+        sourceCriterionId: string | null;
+        sourcePosition: number | null;
       })[];
-      return rows.map((row) => ({ ...row, mandatory: row.mandatory === 1 }));
+      return rows.map(
+        ({
+          sourcePlanId,
+          sourceRevision,
+          sourceCriterionId,
+          sourcePosition,
+          ...row
+        }) => ({
+          ...row,
+          mandatory: row.mandatory === 1,
+          source:
+            sourcePlanId === null
+              ? null
+              : {
+                  planId: sourcePlanId,
+                  revision: sourceRevision,
+                  criterionId: sourceCriterionId,
+                  position: sourcePosition ?? row.position,
+                },
+        }),
+      );
     },
     environments(id: string): PovDetail["environments"] {
       const requests = database

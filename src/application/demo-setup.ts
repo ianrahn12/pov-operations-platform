@@ -4,6 +4,7 @@ import type { ClosureOutcome } from "../contracts/pov.ts";
 import type { ReportMetricId } from "../contracts/reporting.ts";
 import type { LabsGrant } from "../contracts/sources.ts";
 import { openDatabase } from "../db/database.ts";
+import { databaseSchemaVersion } from "../db/migrations.ts";
 import {
   demoSetupStore,
   type DemoSetupMarker,
@@ -187,7 +188,7 @@ export async function setupCompactDemo(
   if (
     mode.source !== "offline" ||
     mode.workspace !== "offline" ||
-    mode.schema !== 1
+    mode.schema !== databaseSchemaVersion
   )
     throw new DemoSetupError(
       "The database mode or schema does not match this Offline build.",

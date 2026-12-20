@@ -188,8 +188,8 @@ test("the seeded Lantern retains its ID through staffing, Eval Instance replay, 
   assert.deepEqual(
     directory.personas.map(({ id, label }) => ({ id, label })),
     [
-      { id: "fixture-se", label: "Solutions engineer — Dispatch" },
-      { id: "fixture-manager", label: "SE manager — Dispatch" },
+      { id: "fixture-se", label: "Solutions engineer — AMS" },
+      { id: "fixture-manager", label: "SE manager — AMS" },
       { id: "fixture-executive", label: "Executive" },
       { id: "fixture-admin", label: "Administrator" },
     ],
@@ -690,7 +690,7 @@ test("cancellation before assignment is team-only and reassignment freezes closu
   await request(`/povs/${past}/closure`, 403, "POST", cancelled);
   assert.equal(
     (await request<PovDetail>(`/povs/${past}`, 200)).row.teamName,
-    "Dispatch SE",
+    "AMS Solutions Engineering",
   );
   await request(`/povs/${past}/staffing`, 403, "PUT", {
     primeSeId: "fixture-se-observatory",

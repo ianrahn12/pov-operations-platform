@@ -81,6 +81,12 @@ The deployment assumption is one Railway TLS-terminating proxy hop, with direct 
 
 ## Develop locally
 
+### Plan-backed local cohort
+
+The [plan workspace contract](docs/plan-workspace-contract.md) describes explicit same-opportunity plan selection and safe local scope/criteria application. Practice labels belong to contributors, not responsible teams.
+
+For an approved disposable Hybrid database containing exactly 24 accepted plans across 23 opportunities and an empty registry, set an absolute local `DB_PATH`, `SOURCE_MODE=hybrid` and `HOSTED_DEMO=false`, then run `node scripts/plan-backed-setup.mjs --confirm-local <new-absolute-outcome.json>`. The command uses the reviewed staffing manifest and normal role-authorized registration, staffing, contributor, plan, effort, risk and closure use cases. It creates 24 CRM-named POVs, one genuinely planless, with a 12/12 primary-only/contributor split. It refuses existing POVs and hosted execution, does not sync or call providers, and never resets an existing workspace. All cohort operations share a transaction; approved mapping import has its own transaction before cohort creation.
+
 After `npm.cmd ci`, run `npm.cmd run dev` for the Express server and `npm.cmd run dev:client` in a second terminal for Vite. Open the local URL printed by Vite, normally `http://127.0.0.1:5173`. Vite proxies `/api` and `/healthz` to Express. If you change the backend port (including in `.env`), set `$env:PORT` to the same port in the Vite terminal before running `npm.cmd run dev:client`. Put client code in `client/` and shared JSON types in `src/contracts/`.
 
 ## Readiness checks

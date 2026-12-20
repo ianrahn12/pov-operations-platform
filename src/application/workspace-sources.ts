@@ -51,6 +51,11 @@ import {
 import { stagedSyntheticSources } from "../sources/staged-synthetic.ts";
 import { requireAdministrator, WorkspaceError } from "./registry.ts";
 import { sourceReconciliation } from "./source-reconciliation.ts";
+import {
+  createPlanWorkspaces,
+  type PlanSelectionInput,
+  type PlanApplyInput,
+} from "./plan-workspaces.ts";
 
 export const sourceSystems = Object.keys(sourceNames) as SourceSystem[];
 
@@ -108,6 +113,7 @@ export function createWorkspaceSources(
     throw new Error("hybrid_sources_not_configured");
   const now = options.now ?? (() => new Date().toISOString());
   const store = sourceStore(database);
+  const planWorkspace = createPlanWorkspaces(database, now);
   const registry = registryStore(database);
   const purple =
     mode === "hybrid" && config.purpleSuite
@@ -441,6 +447,7 @@ export function createWorkspaceSources(
     if (!requirements) throw new WorkspaceError(404, "pov_not_found");
     return {
       canResolve,
+      ...planWorkspace.view(actor, povId),
       requirements,
       issues,
       status: classifyReconciliation(requirements.complete, issues),
@@ -453,6 +460,7 @@ export function createWorkspaceSources(
           ? [
               {
                 id: plan.key.externalId,
+                revision: plan.revision ?? null,
                 title: plan.title,
                 scope: plan.scope,
                 criteria: plan.criteria,
@@ -676,5 +684,34 @@ export function createWorkspaceSources(
     });
   }
 
-  return { status, sync, povSources, resolveIssue, resolution, reset };
+  function linkPlan(
+    actor: Actor,
+    povId: string,
+    externalId: string,
+    input: PlanSelectionInput,
+  ) {
+    if (sourceBusy.has(database))
+      throw new WorkspaceError(409, "source_operation_in_progress");
+    return planWorkspace.link(actor, povId, externalId, input);
+  }
+  function applyPlan(
+    actor: Actor,
+    povId: string,
+    externalId: string,
+    input: PlanApplyInput,
+  ) {
+    if (sourceBusy.has(database))
+      throw new WorkspaceError(409, "source_operation_in_progress");
+    return planWorkspace.apply(actor, povId, externalId, input);
+  }
+  return {
+    status,
+    sync,
+    povSources,
+    resolveIssue,
+    resolution,
+    reset,
+    linkPlan,
+    applyPlan,
+  };
 }

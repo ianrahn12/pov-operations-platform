@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { Actor } from "../authorization/policy.ts";
 import { writeTransaction } from "../db/transactions.ts";
+import { databaseSchemaVersion } from "../db/migrations.ts";
 
 export class HybridSetupError extends Error {}
 
@@ -87,7 +88,7 @@ export function requireHybridWorkspace(db: DatabaseSync, mode: string): void {
     mode !== "hybrid" ||
     source !== "hybrid" ||
     workspace !== "hybrid" ||
-    schema !== 1
+    schema !== databaseSchemaVersion
   )
     throw new HybridSetupError(
       "An initialized Hybrid workspace with a compatible schema is required. Offline is refused.",

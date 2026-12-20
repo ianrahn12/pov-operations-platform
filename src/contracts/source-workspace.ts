@@ -62,6 +62,20 @@ export type IntegrationSourcesView = {
 };
 
 export type PovSourcesView = {
+  availablePlans: ({
+    id: string;
+    revision: string | null;
+    linked: boolean;
+  } & Pick<PurplePlan, "title" | "scope" | "criteria">)[];
+  canApplyPlan: boolean;
+  canLinkPlan: boolean;
+  workspaceRevision: string;
+  scopeProvenance: {
+    planId: string;
+    revision: string | null;
+    appliedAt: string;
+    actorId: string;
+  } | null;
   canResolve: boolean;
   requirements: {
     missing: (keyof typeof requiredSourceLabels)[];
@@ -69,7 +83,10 @@ export type PovSourcesView = {
   };
   issues: SourceIssue[];
   status: "conflict" | "unmatched" | "complete" | "incomplete";
-  plans: ({ id: string } & Pick<PurplePlan, "title" | "scope" | "criteria">)[];
+  plans: ({ id: string; revision: string | null } & Pick<
+    PurplePlan,
+    "title" | "scope" | "criteria"
+  >)[];
   environments: {
     request: EvalRequestRecord;
     instances: EvalInstanceRecord[];

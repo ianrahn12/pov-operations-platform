@@ -1,7 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
 import { migration001 } from "./migrations/001-foundation.ts";
+import { migration002 } from "./migrations/002-plan-workspaces.ts";
 
-const migrations = [migration001];
+const migrations = [migration001, migration002];
+export const databaseSchemaVersion = migrations.length;
 
 export function migrateDatabase(database: DatabaseSync): void {
   if (!database.isTransaction) {

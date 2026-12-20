@@ -154,5 +154,43 @@ export function sourcesRouter(
       await integrations.reset(actor(request), data(request).confirmation),
     );
   });
+  for (const action of ["link", "apply"] as const) {
+    router.post(
+      `/povs/:povId/plans/:externalId/${action}`,
+      ...parse,
+      (request, response) => {
+        const input = data(request);
+        const { expectedRevision, expectedWorkspaceRevision, reason } = input;
+        if (
+          (expectedRevision !== null &&
+            (typeof expectedRevision !== "string" ||
+              expectedRevision.length > 4096)) ||
+          typeof reason !== "string" ||
+          !reason.trim() ||
+          reason.trim().length > 500
+        )
+          throw new WorkspaceError(400, "invalid_plan_selection");
+        const selected = { expectedRevision, reason: reason.trim() };
+        const povId = param(request, "povId");
+        const externalId = param(request, "externalId");
+        if (action === "apply") {
+          if (
+            typeof expectedWorkspaceRevision !== "string" ||
+            !/^[a-f0-9]{64}$/.test(expectedWorkspaceRevision)
+          )
+            throw new WorkspaceError(400, "invalid_workspace_revision");
+          response.json(
+            integrations.applyPlan(actor(request), povId, externalId, {
+              ...selected,
+              expectedWorkspaceRevision,
+            }),
+          );
+        } else
+          response.json(
+            integrations.linkPlan(actor(request), povId, externalId, selected),
+          );
+      },
+    );
+  }
   return router;
 }
