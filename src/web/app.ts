@@ -6,6 +6,7 @@ import { isAdministrator } from "../authorization/policy.ts";
 import type { BootstrapInfo } from "../contracts/bootstrap.ts";
 import { isDatabaseReady, readDatabaseInitializedAt } from "../db/database.ts";
 import { type Workspace, workspaceRouter } from "./workspace.ts";
+import type { DemoAccess } from "./demo-access.ts";
 
 export function createApp(
   database: DatabaseSync,
@@ -13,6 +14,7 @@ export function createApp(
     new URL("../../dist/client", import.meta.url),
   ),
   workspace?: Workspace,
+  demoAccess?: DemoAccess,
 ): Express {
   const app = express();
   app.disable("x-powered-by");
@@ -23,6 +25,15 @@ export function createApp(
     response
       .status(ready ? 200 : 503)
       .json({ status: ready ? "ok" : "unavailable" });
+  });
+  if (demoAccess) {
+    app.set("trust proxy", 1);
+    app.use(demoAccess.router);
+  }
+  app.get("/api/access", (_request, response) => {
+    response
+      .set("Cache-Control", "no-store")
+      .json({ sharedSignIn: Boolean(demoAccess) });
   });
 
   app.get("/api/bootstrap", (_request, response) => {

@@ -1,0 +1,190 @@
+import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import {
+  type ErrorRequestHandler,
+  type Request,
+  type RequestHandler,
+  Router,
+  urlencoded,
+} from "express";
+import type { HostedDemoConfig } from "../config.ts";
+
+const cookieName = "__Host-pov_demo";
+export const demoSessionLifetimeMs = 8 * 60 * 60 * 1000;
+const loginWindowMs = 60 * 1000;
+const maxLoginAttempts = 10;
+const maxSessions = 512;
+
+function cookie(request: Request) {
+  const values = (request.get("cookie") ?? "")
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => part.startsWith(cookieName + "="))
+    .map((part) => part.slice(cookieName.length + 1));
+  return values.length === 1 && /^[A-Za-z0-9_-]{43}$/.test(values[0])
+    ? values[0]
+    : undefined;
+}
+
+function signInPage(failed = false) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>POV demonstration sign-in</title></head><body><main>
+<h1>POV demonstration sign-in</h1><p>Shared access to fictional data only. Persona switching is a role simulation, not enterprise authentication.</p>
+${failed ? '<p role="alert">Sign-in could not be completed. Check your access code or try again later.</p>' : ""}
+<form method="post" action="/sign-in"><label>Shared access code <input type="password" name="password" autocomplete="current-password" required maxlength="256"></label> <button type="submit">Sign in</button></form>
+</main></body></html>`;
+}
+
+export function createDemoAccess(
+  config: HostedDemoConfig,
+  options: { now?: () => number } = {},
+) {
+  const now = options.now ?? Date.now;
+  const origin = new URL(config.origin);
+  const salt = randomBytes(16);
+  const passwordHash = scryptSync(config.password, salt, 32);
+  const sessions = new Map<string, { expires: number }>();
+  let windowStart = now();
+  let attempts = 0;
+  const router = Router();
+  const cookieOptions = {
+    httpOnly: true,
+    secure: true,
+    sameSite: "strict" as const,
+    path: "/",
+  };
+
+  function requestAllowed(request: Request) {
+    // Hosted mode is served only behind Railway's TLS-terminating edge, which sets one
+    // X-Forwarded-Proto value; a comma list means an untrusted client-supplied chain.
+    return (
+      request.get("host")?.toLowerCase() === origin.host.toLowerCase() &&
+      request.get("x-forwarded-proto") === "https" &&
+      (!request.get("sec-fetch-site") ||
+        request.get("sec-fetch-site") !== "cross-site")
+    );
+  }
+
+  function sessionId(request: Request) {
+    if (!requestAllowed(request)) return undefined;
+    const token = cookie(request);
+    if (!token) return undefined;
+    const entry = sessions.get(token);
+    if (!entry) return undefined;
+    if (entry.expires <= now()) {
+      sessions.delete(token);
+      return undefined;
+    }
+    return token;
+  }
+
+  const boundary: RequestHandler = (request, response, next) => {
+    response.set({
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+      "Content-Security-Policy":
+        "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+      "Strict-Transport-Security": "max-age=31536000",
+    });
+    if (!requestAllowed(request)) {
+      response.status(403).json({ error: "demo_request_denied" });
+      return;
+    }
+    if (
+      request.method !== "GET" &&
+      request.method !== "HEAD" &&
+      request.get("origin") !== origin.origin
+    ) {
+      response.status(403).json({ error: "demo_request_denied" });
+      return;
+    }
+    next();
+  };
+  router.use(boundary);
+
+  router.get("/sign-in", (_request, response) =>
+    response.status(200).type("html").send(signInPage()),
+  );
+  router.post(
+    "/sign-in",
+    (request, response, next) => {
+      const at = now();
+      if (at >= windowStart + loginWindowMs) {
+        windowStart = at;
+        attempts = 0;
+      }
+      if (++attempts > maxLoginAttempts) {
+        response
+          .set("Retry-After", "60")
+          .status(429)
+          .type("html")
+          .send(signInPage(true));
+        return;
+      }
+      if (!request.is("application/x-www-form-urlencoded")) {
+        response.status(415).json({ error: "expected_form" });
+        return;
+      }
+      next();
+    },
+    urlencoded({ extended: false, limit: "4kb", parameterLimit: 2 }),
+    (request, response) => {
+      const password: unknown = request.body?.password;
+      const valid =
+        typeof password === "string" &&
+        password.length >= 32 &&
+        password.length <= 256;
+      const candidate = scryptSync(valid ? password : "invalid", salt, 32);
+      if (!timingSafeEqual(candidate, passwordHash) || !valid) {
+        response.status(401).type("html").send(signInPage(true));
+        return;
+      }
+      const previous = cookie(request);
+      if (previous) sessions.delete(previous);
+      const at = now();
+      for (const [token, session] of sessions)
+        if (session.expires <= at) sessions.delete(token);
+      if (sessions.size >= maxSessions) {
+        const first = sessions.keys().next().value;
+        if (first) sessions.delete(first);
+      }
+      const token = randomBytes(32).toString("base64url");
+      sessions.set(token, { expires: at + demoSessionLifetimeMs });
+      response.clearCookie("pov_mvp_persona", cookieOptions);
+      response.cookie(cookieName, token, {
+        ...cookieOptions,
+        maxAge: demoSessionLifetimeMs,
+      });
+      response.redirect(303, "/");
+    },
+  );
+
+  router.post("/sign-out", (request, response) => {
+    const token = cookie(request);
+    if (token) sessions.delete(token);
+    response.clearCookie(cookieName, cookieOptions);
+    response.clearCookie("pov_mvp_persona", cookieOptions);
+    response.redirect(303, "/sign-in");
+  });
+  router.use((request, response, next) => {
+    if (sessionId(request)) {
+      next();
+      return;
+    }
+    if (request.path === "/api" || request.path.startsWith("/api/"))
+      response.status(401).json({ error: "workspace_sign_in_required" });
+    else response.status(401).type("html").send(signInPage());
+  });
+  const errors: ErrorRequestHandler = (error, _request, response, _next) => {
+    response
+      .status(error?.type === "entity.too.large" ? 413 : 400)
+      .json({ error: "invalid_sign_in_request" });
+  };
+  router.use(errors);
+  return {
+    router,
+    sessionId,
+    workspaceAllowed: (request: Request) => sessionId(request) !== undefined,
+  };
+}
+
+export type DemoAccess = ReturnType<typeof createDemoAccess>;

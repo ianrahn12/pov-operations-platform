@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
+import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 
@@ -7,11 +8,18 @@ const localEnvPath = fileURLToPath(new URL("../.env", import.meta.url));
 const purpleSuiteBaseUrl = "https://marketplace.moveworks.com/api/purple-suite";
 
 export type SourceMode = "offline" | "hybrid";
+export type HostedDemoConfig = {
+  origin: string;
+  password: string;
+  persistentDirectory: string;
+  platformMountPath: string;
+};
 
 type ServerConfig = {
   host: string;
   port: number;
   databasePath: string;
+  hostedDemo?: HostedDemoConfig;
 } & (
   | { sourceMode: "offline" }
   | {
@@ -64,7 +72,69 @@ export function loadServerConfig(
   if (/[\0\r\n]/.test(databasePath)) {
     throw new ConfigurationError("DB_PATH must be a valid SQLite file path.");
   }
-  const server = { host, port, databasePath };
+  let hostedDemo: HostedDemoConfig | undefined;
+  if (
+    get("HOSTED_DEMO") !== undefined &&
+    get("HOSTED_DEMO") !== "true" &&
+    get("HOSTED_DEMO") !== "false"
+  )
+    throw new ConfigurationError("HOSTED_DEMO must be true or false.");
+  if (get("HOSTED_DEMO") === "true") {
+    let origin: URL;
+    try {
+      origin = new URL(get("DEMO_ORIGIN") ?? "");
+    } catch {
+      throw new ConfigurationError(
+        "Hosted demo requires a valid HTTPS DEMO_ORIGIN.",
+      );
+    }
+    if (
+      origin.protocol !== "https:" ||
+      origin.username ||
+      origin.password ||
+      origin.pathname !== "/" ||
+      origin.search ||
+      origin.hash
+    )
+      throw new ConfigurationError(
+        "Hosted demo requires a valid HTTPS DEMO_ORIGIN.",
+      );
+    const password = get("DEMO_PASSWORD");
+    if (
+      !password ||
+      password.length < 32 ||
+      password.length > 256 ||
+      /[\0\r\n]/.test(password)
+    )
+      throw new ConfigurationError(
+        "Hosted demo requires a DEMO_PASSWORD of 32 to 256 characters.",
+      );
+    const persistentDirectory = get("PERSISTENT_DATA_DIR");
+    const platformMountPath = get("RAILWAY_VOLUME_MOUNT_PATH");
+    if (
+      !persistentDirectory ||
+      !platformMountPath ||
+      !isAbsolute(persistentDirectory) ||
+      !isAbsolute(platformMountPath) ||
+      !get("DB_PATH") ||
+      !isAbsolute(databasePath)
+    )
+      throw new ConfigurationError(
+        "Hosted demo requires absolute PERSISTENT_DATA_DIR, RAILWAY_VOLUME_MOUNT_PATH and DB_PATH.",
+      );
+    hostedDemo = {
+      origin: origin.origin,
+      password,
+      persistentDirectory,
+      platformMountPath,
+    };
+  }
+  const server = {
+    host,
+    port,
+    databasePath,
+    ...(hostedDemo ? { hostedDemo } : {}),
+  };
   if (sourceMode === "offline") return { ...server, sourceMode };
 
   const baseUrl = get("PURPLESUITE_API_BASE_URL") ?? purpleSuiteBaseUrl;

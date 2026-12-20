@@ -9,6 +9,9 @@ const env = { ...process.env };
 for (const name of Object.keys(env)) {
   if (
     /^(VITE_)?PURPLESUITE_/i.test(name) ||
+    /^(VITE_)?(HOSTED_DEMO|DEMO_ORIGIN|DEMO_PASSWORD|PERSISTENT_DATA_DIR|RAILWAY_VOLUME_MOUNT_PATH)$/i.test(
+      name,
+    ) ||
     (tool === "test" &&
       /^(NODE_ENV|SOURCE_MODE|DB_PATH|HOST|PORT)$/i.test(name))
   ) {

@@ -446,6 +446,7 @@ export function WorkspaceApp() {
   const [session] = useApi<PersonaSession>("/session");
   const [directory] = useApi<{ personas: PersonaSummary[] }>("/personas");
   const [sourceMode] = useApi<{ mode: DataMode }>("/workspace-mode");
+  const [access] = useApi<{ sharedSignIn: boolean }>("/access");
   const action = useAction();
   const [selection, setSelection] = useState("");
   const persona = session.value?.persona;
@@ -528,6 +529,11 @@ export function WorkspaceApp() {
         </Loaded>
       </header>
       <nav aria-label="Workspace navigation">
+        {access.value?.sharedSignIn && (
+          <form method="post" action="/sign-out">
+            <button type="submit">Sign out of demonstration</button>
+          </form>
+        )}
         {persona && (
           <>
             <a
