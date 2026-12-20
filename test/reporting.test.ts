@@ -195,7 +195,7 @@ test("dated technical closures use frozen credit and exactly four decisions", as
   const historicalRow = rows(historical)[0];
   assert.equal(
     historicalRow.kind === "closure" && historicalRow.team,
-    "Dispatch SE",
+    "Moveworks",
   );
   assert.equal((await request("/api/povs/report-hidden-may-win")).status, 404);
 });
@@ -339,7 +339,7 @@ test("effort correction preserves captured scope, entry IDs and non-additive pro
   const entry = rows(own)[0];
   assert.ok(entry.kind === "effort");
   assert.equal(entry.pov, null);
-  assert.equal(entry.team, "Observatory SE");
+  assert.equal(entry.team, "Core");
   assert.ok(!JSON.stringify(own).includes("fixture-pov-lantern"));
   assert.equal((await request("/api/povs/fixture-pov-lantern")).status, 404);
 

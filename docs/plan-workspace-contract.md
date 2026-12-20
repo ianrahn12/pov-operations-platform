@@ -28,9 +28,11 @@ Errors: `plan_revision_changed`, `workspace_revision_changed`, `manual_plan_cont
 
 No people visibility expansion. Existing eligible `staffing.candidates` and `staffing.teams[].candidates` gain `practice: "AI Foundry" | "Core SE" | null`. Existing `staffing.contributorCandidates` and assigned `detail.contributors` gain nullable `practice`, `teamId`, `teamName`. Primary picker uses enclosing responsible team, contributor picker uses explicit contributor team metadata. Practice is not a team or permission.
 
-Example contributor candidate: `{id: "practice-foundry-international", name: "Rowan Lake", practice: "AI Foundry", teamId: "fixture-team-observatory", teamName: "Observatory SE"}`.
+Example contributor candidate: `{id: "practice-foundry-international", name: "Rowan Lake", practice: "AI Foundry", teamId: "fixture-team-observatory", teamName: "Core"}`.
 
-Startup migrations are schema-only and preserve existing people, teams, organization scope, approved v1 mappings, POVs and history. Normal initialization uses Dispatch SE and Observatory SE; Devon remains on Observatory SE. Normal Hybrid reset preserves the directory and reapplies the same approved v1 set. New initialization adds four fictional directory SEs, one per existing team per practice.
+Startup migrations are schema-only and preserve existing people, teams, organization scope, approved v1 mappings, POVs and history. Normal initialization stores the original Dispatch SE and Observatory SE directory; Devon remains on the original Observatory team ID. Normal Hybrid reset preserves the directory and reapplies the same approved v1 set. New initialization adds four fictional directory SEs, one per existing team per practice.
+
+Server read models display `fixture-team-dispatch` as Moveworks and `fixture-team-observatory` as Core across registry, staffing, people, effort, closure, notifications and reporting. IDs, stored names, affiliations, historical attribution and permissions are unchanged. AI Foundry is a separate team only in the explicit cohort. Known seeded/generated POV IDs with their exact unchanged generated titles receive normalized display titles without demo wording; user edits, other POV IDs and authentic CRM names are preserved. New generated POVs use the normalized titles. No startup data rewrite is involved.
 
 The explicit isolated 24-POV setup uses `config/plan-backed-staffing.json` (v2), not the normal `config/hybrid-staffing.json` (v1). Inside one write transaction it sets Moveworks/Core/AI Foundry teams, assigns all primary SEs to Moveworks and adds six Foundry plus six Core contributors. Existing different approvals or nonempty registries are refused. These directory changes never run at startup.
 

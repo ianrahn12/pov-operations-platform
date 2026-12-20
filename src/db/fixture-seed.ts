@@ -215,7 +215,7 @@ export function seedOfflineFixtureBaseline(
   database
     .prepare(`
       INSERT INTO povs(id, opportunity_id, name, type, team_id, planned_start_on, scope, created_at, updated_at)
-      VALUES (?, ?, 'Lantern Dispatch evaluation', 'traditional', 'fixture-team-dispatch', ?, ?, ?, ?)
+      VALUES (?, ?, 'Lantern Moveworks evaluation', 'traditional', 'fixture-team-dispatch', ?, ?, ?, ?)
     `)
     .run(
       FIXTURE_KEYS.plannedPov,

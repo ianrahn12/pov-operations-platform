@@ -73,7 +73,9 @@ test("compact setup uses normal cohorts, labels and immutable replay without net
     db
       .prepare("SELECT name FROM povs")
       .all()
-      .every((row) => String(row.name).startsWith("Compact demo")),
+      .every(
+        (row) => !/Compact demo|Dispatch|Observatory/.test(String(row.name)),
+      ),
   );
   assert.deepEqual(
     db

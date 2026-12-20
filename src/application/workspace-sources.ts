@@ -26,6 +26,7 @@ import {
   seedSourcePersonas,
 } from "../db/fixture-seed.ts";
 import { registryStore } from "../db/registry-store.ts";
+import { povDisplayNameSql } from "../db/display-labels.ts";
 import {
   classifyReconciliation,
   readPovSourceRequirements,
@@ -467,7 +468,7 @@ export function createWorkspaceSources(
             : null;
       const candidates = database
         .prepare(`
-        SELECT id, name AS label FROM povs WHERE opportunity_id = ?
+        SELECT id, ${povDisplayNameSql()} AS label FROM povs p WHERE opportunity_id = ?
           AND (lifecycle <> 'closed' OR id = ?) AND (? IS NULL OR type = ?) AND (? IS NULL OR id = ?)
         ORDER BY name, id
       `)

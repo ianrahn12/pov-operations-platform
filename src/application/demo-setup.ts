@@ -315,11 +315,8 @@ export async function setupCompactDemo(
   );
   await sync(demoSources, "labs");
   for (const [id, name] of [
-    [
-      compactDemoPovIds.pending,
-      "Compact demo · Dispatch Technical Win (CRM pending)",
-    ],
-    [compactDemoPovIds.technicalLoss, "Compact demo · Dispatch Technical Loss"],
+    [compactDemoPovIds.pending, "Moveworks Technical Win (CRM pending)"],
+    [compactDemoPovIds.technicalLoss, "Moveworks Technical Loss"],
   ]) {
     nextId = id;
     registry.register(riley, {
@@ -338,7 +335,7 @@ export async function setupCompactDemo(
   }[] = [
     {
       id: compactDemoPovIds.healthy,
-      name: "Compact demo · Dispatch healthy active",
+      name: "Moveworks healthy active",
       start: shift(on, -2),
       target: shift(on, 21),
       outcome: null,
@@ -346,7 +343,7 @@ export async function setupCompactDemo(
     },
     {
       id: compactDemoPovIds.atRisk,
-      name: "Compact demo · Observatory active at risk",
+      name: "Core active at risk",
       start: shift(on, -2),
       target: shift(on, 21),
       outcome: null,
@@ -354,7 +351,7 @@ export async function setupCompactDemo(
     },
     {
       id: compactDemoPovIds.won,
-      name: "Compact demo · Observatory Technical Win (CRM won)",
+      name: "Core Technical Win (CRM won)",
       start: "2026-06-12",
       target: "2026-06-16",
       outcome: "technical_win",
@@ -362,7 +359,7 @@ export async function setupCompactDemo(
     },
     {
       id: compactDemoPovIds.crmLostWin,
-      name: "Compact demo · Mill Technical Win (CRM lost)",
+      name: "Mill Technical Win (CRM lost)",
       start: "2026-05-25",
       target: "2026-06-01",
       outcome: "technical_win",
@@ -370,7 +367,7 @@ export async function setupCompactDemo(
     },
     {
       id: compactDemoPovIds.pending,
-      name: "Compact demo · Dispatch Technical Win (CRM pending)",
+      name: "Moveworks Technical Win (CRM pending)",
       start: "2026-06-01",
       target: "2026-06-12",
       outcome: "technical_win",
@@ -378,7 +375,7 @@ export async function setupCompactDemo(
     },
     {
       id: compactDemoPovIds.technicalLoss,
-      name: "Compact demo · Dispatch Technical Loss",
+      name: "Moveworks Technical Loss",
       start: "2026-06-01",
       target: "2026-06-13",
       outcome: "technical_loss",

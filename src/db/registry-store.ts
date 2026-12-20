@@ -27,6 +27,7 @@ import {
   type PovHealthInput,
 } from "../domain/registry-health.ts";
 import { writeTransaction } from "./transactions.ts";
+import { povDisplayNameSql, teamDisplayNameSql } from "./display-labels.ts";
 import {
   classifyReconciliation,
   readPovSourceRequirements,
@@ -34,14 +35,14 @@ import {
 
 const registryRows = `
   SELECT p.id AS povId, o.id, a.name AS accountName, o.name AS opportunityName,
-         p.name, p.type, p.lifecycle, p.scope,
+         ${povDisplayNameSql()} AS name, p.type, p.lifecycle, p.scope,
          p.prime_se_id AS primeSeId, p.team_id AS teamId, p.ever_assigned AS everAssigned,
          p.actual_start_on AS actualStartOn, p.assignment_origin AS assignmentOrigin,
          p.planned_start_on AS plannedStartOn, p.target_completion_on AS targetCompletionOn,
          p.next_steps AS nextSteps, p.risks, p.meaningful_updated_at AS meaningfulUpdatedAt,
          p.manual_risk_reason AS manualRiskReason, p.manual_risk_at AS manualRiskAt, p.created_at AS createdAt,
          o.stage, o.value_cents AS valueCents, o.outcome, o.closed_on AS closedOn, COALESCE(o.ae, a.ae) AS ae,
-         se.name AS primeSeName, t.name AS teamName
+         se.name AS primeSeName, ${teamDisplayNameSql} AS teamName
   FROM povs p JOIN opportunities o ON p.opportunity_id = o.id
   JOIN accounts a ON o.account_id = a.id
   LEFT JOIN people se ON p.prime_se_id = se.id
@@ -119,7 +120,7 @@ export function registryStore(database: DatabaseSync) {
       database
         .prepare(`
         SELECT c.pov_id AS povId, c.se_id AS seId, c.kind, c.assigned_at AS assignedAt, p.name,
-          p.practice, p.team_id AS teamId, t.name AS teamName
+          p.practice, p.team_id AS teamId, ${teamDisplayNameSql} AS teamName
         FROM pov_contributors c JOIN people p ON p.id = c.se_id
         LEFT JOIN teams t ON t.id = p.team_id
         WHERE c.pov_id = ? ORDER BY c.kind, p.name, p.id
@@ -128,7 +129,7 @@ export function registryStore(database: DatabaseSync) {
     people: () =>
       database
         .prepare(
-          "SELECT p.id, p.name, p.practice, p.team_id AS teamId, t.name AS teamName FROM people p LEFT JOIN teams t ON t.id = p.team_id WHERE p.role = 'se' ORDER BY p.name, p.id",
+          `SELECT p.id, p.name, p.practice, p.team_id AS teamId, ${teamDisplayNameSql} AS teamName FROM people p LEFT JOIN teams t ON t.id = p.team_id WHERE p.role = 'se' ORDER BY p.name, p.id`,
         )
         .all() as ContributorCandidate[],
     managerIds: (id: string) =>
@@ -164,7 +165,7 @@ export function registryStore(database: DatabaseSync) {
         .prepare(`
         SELECT e.id, e.pov_id AS povId, e.se_id AS seId, e.work_date AS workDate, e.minutes,
           e.contributor_team_id AS contributorTeamId, e.created_at AS createdAt, e.updated_at AS updatedAt,
-          p.name AS seName, t.name AS teamName, v.name AS povName
+          p.name AS seName, ${teamDisplayNameSql} AS teamName, ${povDisplayNameSql("v")} AS povName
         FROM pov_effort e JOIN people p ON p.id = e.se_id JOIN povs v ON v.id = e.pov_id
         LEFT JOIN teams t ON t.id = e.contributor_team_id
         ${id === undefined ? "" : "WHERE e.pov_id = ?"} ORDER BY e.work_date DESC, e.id
@@ -337,7 +338,9 @@ export function registryStore(database: DatabaseSync) {
         .all(teamId) as StaffingCandidate[],
     teams: () =>
       database
-        .prepare("SELECT id, name FROM teams ORDER BY name, id")
+        .prepare(
+          `SELECT t.id, ${teamDisplayNameSql} AS name FROM teams t ORDER BY name, t.id`,
+        )
         .all() as { id: string; name: string }[],
     products(id?: string): Product[] {
       const rows = id
@@ -521,7 +524,11 @@ export function registryStore(database: DatabaseSync) {
       const row =
         kind === "person"
           ? database.prepare("SELECT name FROM people WHERE id = ?").get(id)
-          : database.prepare("SELECT name FROM teams WHERE id = ?").get(id);
+          : database
+              .prepare(
+                `SELECT ${teamDisplayNameSql} AS name FROM teams t WHERE t.id = ?`,
+              )
+              .get(id);
       return row ? String(row.name) : "Management queue";
     },
     clearManualNotificationSuppression(id: string) {
@@ -621,7 +628,7 @@ export function registryStore(database: DatabaseSync) {
              c.criteria_results_json AS criteriaResults, c.acknowledgment_status AS acknowledgmentStatus,
              c.acknowledgment_evidence AS acknowledgmentEvidence, c.supporting_notes AS supportingNotes,
              c.objections, c.commercial_next_steps AS commercialNextSteps,
-             se.name AS accountableSeName, t.name AS teamName
+             se.name AS accountableSeName, ${teamDisplayNameSql} AS teamName
       FROM pov_closures c LEFT JOIN people se ON c.accountable_se_id = se.id
       JOIN teams t ON c.team_id = t.id WHERE c.pov_id = ?
     `)

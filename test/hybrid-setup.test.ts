@@ -408,7 +408,7 @@ test("population uses normal registration, effort, risk and frozen technical clo
       present(
         reporting.query(riley, { filters: {}, group: "team", metric: "open" }),
       ).drilldown,
-    ).rows.every((row) => row.kind === "pov" && row.team === "Dispatch SE"),
+    ).rows.every((row) => row.kind === "pov" && row.team === "Moveworks"),
   );
   assert.equal(count(db, "pov_effort"), 36);
   assert.equal(
