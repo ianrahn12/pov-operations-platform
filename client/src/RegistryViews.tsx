@@ -8,6 +8,7 @@ import type {
   RegistrySettings,
 } from "../../src/contracts/registry.ts";
 import { api, Loaded, useAction, useApi } from "./workspace-api.tsx";
+import { filterWorkspaceRows } from "./workspace-filters.ts";
 
 export const povLink = (id: string) => `/povs/${encodeURIComponent(id)}`;
 export const lifecycle = {
@@ -41,7 +42,7 @@ export function RegistryTable({ rows }: { rows: RegistryRow[] }) {
               "POV",
               "Type / Products",
               "Lifecycle / Health",
-              "Prime SE / Team",
+              "Primary SE / Responsible team",
               "Target",
               "Reconciliation",
             ].map((title) => (
@@ -84,12 +85,19 @@ export function RegistryTable({ rows }: { rows: RegistryRow[] }) {
   );
 }
 
-export function FilteredRegistry({ rows }: { rows: RegistryRow[] }) {
+export function FilteredRegistry({
+  rows,
+  relationships,
+}: {
+  rows: RegistryRow[];
+  relationships: Pick<OperationsWorkspace, "owned" | "collaborating">;
+}) {
   const params = new URLSearchParams(window.location.search);
   const [query, setQuery] = useState(params.get("q") ?? "");
   const [status, setStatus] = useState(params.get("lifecycle") ?? "");
   const [type, setType] = useState(params.get("type") ?? "");
   const [health, setHealth] = useState(params.get("health") ?? "");
+  const [view, setView] = useState(params.get("view") ?? "");
   function update(key: string, value: string, setter: (value: string) => void) {
     const url = new URL(window.location.href);
     if (value) url.searchParams.set(key, value);
@@ -97,25 +105,27 @@ export function FilteredRegistry({ rows }: { rows: RegistryRow[] }) {
     window.history.replaceState(null, "", url);
     setter(value);
   }
-  const search = query.trim().toLowerCase();
-  const visible = rows.filter(
-    (row) =>
-      (!status || row.lifecycle === status) &&
-      (!type || row.type === type) &&
-      (!health || row.health === health) &&
-      (!search ||
-        [
-          row.name,
-          row.accountName,
-          row.opportunityName,
-          row.primeSeName,
-          row.teamName,
-          ...row.productNames,
-        ].some((value) => value?.toLowerCase().includes(search))),
-  );
+  const visible = filterWorkspaceRows(rows, relationships, {
+    query,
+    lifecycle: status,
+    type,
+    health,
+    view,
+  });
   return (
     <>
       <div className="registry-controls">
+        <label>
+          View
+          <select
+            value={view}
+            onChange={(event) => update("view", event.target.value, setView)}
+          >
+            <option value="">All POVs in my scope</option>
+            <option value="primary">Primary SE</option>
+            <option value="contributor">Contributor</option>
+          </select>
+        </label>
         <label>
           Search POVs
           <input
@@ -167,8 +177,16 @@ export function FilteredRegistry({ rows }: { rows: RegistryRow[] }) {
             ))}
           </select>
         </label>
+        <a href={window.location.pathname}>Clear filters</a>
       </div>
-      <RegistryTable rows={visible} />
+      <p role="status" className="muted">
+        {visible.length} of {rows.length} POVs in your scope
+      </p>
+      {rows.length ? (
+        <RegistryTable rows={visible} />
+      ) : (
+        <p>No POVs are available in your scope.</p>
+      )}
     </>
   );
 }
@@ -332,70 +350,71 @@ export function NotificationsPage() {
   );
 }
 
-export function OperationsPage({ kind }: { kind: "my" | "team" }) {
-  const [state] = useApi<OperationsWorkspace>(`/workspaces/${kind}`);
+export function OperationsPage() {
+  const [state] = useApi<OperationsWorkspace>("/workspaces/team");
   return (
     <>
-      <h1>{kind === "my" ? "My Workspace" : "Team Workspace"}</h1>
+      <h1>Team workspace</h1>
       <Loaded state={state}>
         {(data) => (
           <>
-            {kind === "my" ? (
-              <>
-                <section>
-                  <h2>Owned POVs</h2>
-                  <RegistryTable rows={data.owned} />
-                </section>
-                <section>
-                  <h2>Collaborating POVs</h2>
-                  <RegistryTable rows={data.collaborating} />
-                </section>
-              </>
-            ) : (
-              <section>
-                <h2>Current team workload</h2>
-                <RegistryTable
-                  rows={data.team.filter(
-                    ({ lifecycle }) => lifecycle !== "closed",
-                  )}
-                />
-                <p>
-                  <a href="/povs?lifecycle=closed">Review closed POVs</a>
-                </p>
-              </section>
-            )}
             <section>
-              <h2>{kind === "my" ? "My effort" : "Recorded team effort"}</h2>
-              {data.effort.length ? (
-                <EffortTable rows={data.effort} />
-              ) : (
-                <p>No effort has been recorded in this scope.</p>
-              )}
+              <h2>Current team workload</h2>
+              <RegistryTable
+                rows={data.team.filter(
+                  ({ lifecycle }) => lifecycle !== "closed",
+                )}
+              />
+              <p>
+                <a href="/my-workspace?lifecycle=closed">Review closed POVs</a>
+              </p>
             </section>
-            <section>
-              <h2>Priority notifications</h2>
-              {data.notifications.every((alert) => alert.resolvedAt) ? (
-                <p>No open notifications in your scope.</p>
-              ) : (
-                <ul>
-                  {data.notifications
-                    .filter((alert) => !alert.resolvedAt)
-                    .slice(0, 5)
-                    .map((alert) => (
-                      <li key={alert.id}>
-                        {alert.reason}{" "}
-                        {alert.target && (
-                          <a href={alert.target.href}>{alert.target.label}</a>
-                        )}
-                      </li>
-                    ))}
-                </ul>
-              )}
-              <a href="/notifications">Open notifications</a>
-            </section>
+            <WorkspaceActivity data={data} kind="team" />
           </>
         )}
       </Loaded>
+    </>
+  );
+}
+
+export function WorkspaceActivity({
+  data,
+  kind,
+}: {
+  data: OperationsWorkspace;
+  kind: "my" | "team";
+}) {
+  return (
+    <>
+      <section>
+        <h2>{kind === "my" ? "My effort" : "Recorded team effort"}</h2>
+        {data.effort.length ? (
+          <EffortTable rows={data.effort} />
+        ) : (
+          <p>No effort has been recorded in this scope.</p>
+        )}
+      </section>
+      <section>
+        <h2>Priority notifications</h2>
+        {data.notifications.every((alert) => alert.resolvedAt) ? (
+          <p>No open notifications in your scope.</p>
+        ) : (
+          <ul>
+            {data.notifications
+              .filter((alert) => !alert.resolvedAt)
+              .slice(0, 5)
+              .map((alert) => (
+                <li key={alert.id}>
+                  {alert.reason}{" "}
+                  {alert.target && (
+                    <a href={alert.target.href}>{alert.target.label}</a>
+                  )}
+                </li>
+              ))}
+          </ul>
+        )}
+        <a href="/notifications">Open notifications</a>
+      </section>
     </>
   );
 }
@@ -404,14 +423,14 @@ const ruleNames: Record<string, string> = {
   overdue: "Overdue target",
   manual_risk: "Manual escalation",
   missing_criteria: "Missing success criteria",
-  unassigned: "Unassigned prime SE",
+  unassigned: "Unassigned primary SE",
   due_soon: "Upcoming target (weekdays)",
   inactive: "No recent update (days)",
   missing_source: "Missing or unmatched source",
   commercial_followup: "Open sales follow-up (days)",
 };
 const routeNames: Record<RiskRoute, string> = {
-  prime_se: "Prime SE",
+  prime_se: "Primary SE",
   manager: "Manager",
   team_queue: "Team queue",
   admin_queue: "Administration queue",

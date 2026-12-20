@@ -8,8 +8,13 @@ import {
   type ReportMetric,
   type ReportMetricId,
   type ReportResponse,
+  type ReportDimension,
 } from "../../src/contracts/reporting.ts";
 import { api, ApiError } from "./workspace-api.tsx";
+import {
+  appliedReportSelections,
+  reportFilterChoices,
+} from "./report-filter-options.ts";
 import "./reporting.css";
 
 const basis: Record<ReportMetric["basis"], string> = {
@@ -78,6 +83,66 @@ function reportHref(metric?: ReportMetricId, bucket?: string) {
   return `${window.location.pathname}${search ? `?${search}` : ""}${metric ? "#report-details" : ""}`;
 }
 
+function DimensionFilter({
+  report,
+  dimension,
+}: {
+  report: ReportResponse;
+  dimension: ReportDimension;
+}) {
+  const [selected, setSelected] = useState(report.filters[dimension] ?? []);
+  const choices = reportFilterChoices(report.choices[dimension], selected);
+  const label = reportDimensionLabels[dimension];
+  const summary =
+    selected.length === 1
+      ? choices.find(({ id }) => id === selected[0])?.label
+      : selected.length
+        ? `${selected.length} selected`
+        : "All";
+  return (
+    <fieldset className="report-choice">
+      <legend>{label}</legend>
+      <details>
+        <summary aria-label={`${label}: ${summary}`}>{summary}</summary>
+        <div className="report-options">
+          {choices.length ? (
+            choices.map(({ id, label: option }) => (
+              <label key={id}>
+                <input
+                  type="checkbox"
+                  name={dimension}
+                  value={id}
+                  checked={selected.includes(id)}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setSelected((values) =>
+                      checked
+                        ? [...values, id]
+                        : values.filter((value) => value !== id),
+                    );
+                  }}
+                />
+                {option}
+              </label>
+            ))
+          ) : (
+            <p>No options in scope.</p>
+          )}
+          {selected.length > 0 && (
+            <button
+              type="button"
+              aria-label={`Clear ${label.toLowerCase()} selections`}
+              onClick={() => setSelected([])}
+            >
+              Clear selections
+            </button>
+          )}
+        </div>
+      </details>
+    </fieldset>
+  );
+}
+
 function FilterForm({ report }: { report: ReportResponse }) {
   return (
     <form
@@ -95,32 +160,13 @@ function FilterForm({ report }: { report: ReportResponse }) {
           Through{" "}
           <input type="date" name="to" defaultValue={report.filters.to} />
         </label>
-        {reportMultiselects
-          .filter((dimension) => dimension !== "product")
-          .map((dimension) => (
-            <label key={dimension}>
-              {reportDimensionLabels[dimension]}
-              <select
-                name={dimension}
-                defaultValue={report.filters[dimension]?.[0] ?? ""}
-              >
-                <option value="">All</option>
-                {report.choices[dimension].map(({ id, label }) => (
-                  <option key={id} value={id}>
-                    {label}
-                  </option>
-                ))}
-                {report.filters[dimension]?.[0] &&
-                  !report.choices[dimension].some(
-                    ({ id }) => id === report.filters[dimension]?.[0],
-                  ) && (
-                    <option value={report.filters[dimension][0]}>
-                      Unavailable selection
-                    </option>
-                  )}
-              </select>
-            </label>
-          ))}
+        {reportMultiselects.map((dimension) => (
+          <DimensionFilter
+            key={dimension}
+            dimension={dimension}
+            report={report}
+          />
+        ))}
         <label>
           Compare by
           <select name="group" defaultValue={report.group}>
@@ -132,34 +178,9 @@ function FilterForm({ report }: { report: ReportResponse }) {
           </select>
         </label>
       </div>
-      <fieldset className="report-products">
-        <legend>Products</legend>
-        {!report.choices.product.length && <span>No products in scope.</span>}
-        {report.choices.product.map(({ id, label }) => (
-          <label key={id}>
-            <input
-              type="checkbox"
-              name="product"
-              value={id}
-              defaultChecked={report.filters.product?.includes(id)}
-            />{" "}
-            {label}
-          </label>
-        ))}
-        {report.filters.product
-          ?.filter(
-            (id) => !report.choices.product.some((option) => option.id === id),
-          )
-          .map((id) => (
-            <label key={id}>
-              <input type="checkbox" name="product" value={id} defaultChecked />{" "}
-              Unavailable selection
-            </label>
-          ))}
-      </fieldset>
       <p className="report-note">
-        No product selection means all products. Apply organization filters to
-        update the available options.
+        Leave a filter unselected to include all options. Apply organization
+        filters to update the available options.
       </p>
       <div className="report-actions">
         <button type="submit">Apply filters</button>
@@ -356,16 +377,25 @@ type RequestState =
   | { kind: "error"; message: string };
 
 function LoadedReport({ report }: { report: ReportResponse }) {
+  const applied = appliedReportSelections(report);
+  const [filtersOpen, setFiltersOpen] = useState(applied > 0);
   useEffect(() => {
     if (report.drilldown) document.getElementById("report-details")?.focus();
   }, [report.drilldown]);
 
   return (
     <>
-      <section aria-labelledby="report-filter-heading">
-        <h2 id="report-filter-heading">Filters</h2>
-        <FilterForm report={report} />
-      </section>
+      <div className="report-filter-bar">
+        <details
+          className="workspace-disclosure report-filter-disclosure"
+          open={filtersOpen}
+          onToggle={(event) => setFiltersOpen(event.currentTarget.open)}
+        >
+          <summary>Filters{applied > 0 && ` (${applied} applied)`}</summary>
+          <FilterForm report={report} />
+        </details>
+        {applied > 0 && <a href={window.location.pathname}>Clear filters</a>}
+      </div>
       {report.drilldown && <Drilldown drill={report.drilldown} />}
       {(["current", "completion", "first_win", "work_date"] as const).map(
         (dateBasis, index) => (

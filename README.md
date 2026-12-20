@@ -2,6 +2,14 @@
 
 The loopback workspace combines a scoped POV registry, staffing, effort, notifications, staged source reconciliation, and reporting. Express serves the React/TypeScript client, same-origin JSON API, and SQLite health check. Offline fixture mode requires no external providers.
 
+## Workspace controls
+
+**My workspace** (`/my-workspace`) lists all POVs in the selected view's authorized scope. Narrow it to **Primary SE** or **Contributor**, combine search/lifecycle/type/health filters, and review personal effort and notifications on the same page. `/povs` remains a compatible entry point with the same query filters; POV detail and API URLs are unchanged. Managers and executives retain **Team workspace**.
+
+The bottom **Register a POV** form starts collapsed and uses eligible existing opportunities. Detail pages group the existing execution, people, effort, source and closure controls without expanding permissions. CRM commercial facts remain read-only.
+
+**Reporting** keeps its filters in a compact top disclosure, closed when unused and open for applied selections. Each dimension supports multiple selections, including selections temporarily unavailable in the scoped options. Closing the controls does not clear them; Apply filters keeps every selected value in the URL.
+
 - [Business requirements](<POV_Operations_Business_Requirements (1).md>)
 - [Technical plan and approved decisions](docs/technical-plan.md)
 - [PurpleSuite integration handoff](docs/purplesuite-integration-handoff.md)

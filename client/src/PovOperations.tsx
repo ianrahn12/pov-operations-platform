@@ -34,7 +34,7 @@ export function Staffing({ detail, update }: Props) {
   }
   return (
     <section aria-label="Staffing and collaboration">
-      <h2>Staffing and collaboration</h2>
+      <h2>People</h2>
       {staff && (
         <form
           onSubmit={(event) => {
@@ -74,7 +74,7 @@ export function Staffing({ detail, update }: Props) {
             </select>
           </label>
           <label>
-            Prime Moveworks SE
+            Primary SE
             <select
               name="primeSeId"
               value={prime}
@@ -94,7 +94,7 @@ export function Staffing({ detail, update }: Props) {
           {assignment.notice}
         </form>
       )}
-      <h3>Contributors</h3>
+      <h3>Additional contributors</h3>
       {detail.contributors.length ? (
         <ul>
           {detail.contributors.map((member) => (
@@ -123,7 +123,7 @@ export function Staffing({ detail, update }: Props) {
           ))}
         </ul>
       ) : (
-        <p>No named contributors.</p>
+        <p>No additional contributors.</p>
       )}
       {revoke.notice}
       {staff && staff.contributorCandidates.length > 0 && (
@@ -143,7 +143,7 @@ export function Staffing({ detail, update }: Props) {
           }}
         >
           <label>
-            Contributor
+            Additional contributor
             <select name="seId" required defaultValue="">
               <option value="" disabled>
                 Select an SE
