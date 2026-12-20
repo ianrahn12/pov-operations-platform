@@ -197,4 +197,12 @@ test("legacy stored alert reasons are relabelled for display only", () => {
     "Assign a primary SE.",
   );
   assert.equal(alertReasonLabel("Target date passed."), "Target date passed.");
+  for (const reason of [
+    "constructor",
+    "toString",
+    "__proto__",
+    "hasOwnProperty",
+    "valueOf",
+  ])
+    assert.equal(alertReasonLabel(reason), reason);
 });
