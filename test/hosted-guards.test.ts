@@ -302,6 +302,51 @@ async function protectedApp(t: TestContext, accessCode = password) {
   };
 }
 
+test("hosted sign-in HTML preserves the same-origin form submission without accepting an opaque Origin", async (t) => {
+  const { request, token } = await protectedApp(t);
+  for (const [path, status] of [
+    ["/sign-in", 200],
+    ["/", 401],
+  ] as const) {
+    const form = await request(path);
+    assert.equal(form.status, status);
+    assert.equal(form.headers.get("referrer-policy"), "same-origin");
+    assert.match(await form.text(), /<form method="post" action="\/sign-in">/);
+  }
+
+  const submit = (requestOrigin: string, value = password) =>
+    request("/sign-in", {
+      method: "POST",
+      headers: {
+        origin: requestOrigin,
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({ password: value }),
+    });
+  const denied = await submit("null");
+  assert.equal(denied.status, 403);
+  assert.deepEqual(await denied.json(), { error: "demo_request_denied" });
+  assert.equal(denied.headers.get("referrer-policy"), "no-referrer");
+  assert.deepEqual(denied.headers.getSetCookie(), []);
+
+  const retry = await submit(origin, "wrong access code");
+  assert.equal(retry.status, 401);
+  assert.equal(retry.headers.get("referrer-policy"), "same-origin");
+  assert.deepEqual(retry.headers.getSetCookie(), []);
+
+  const signedIn = await submit(origin);
+  assert.equal(signedIn.status, 303);
+  assert.equal(signedIn.headers.get("location"), "/");
+  assert.equal(signedIn.headers.get("referrer-policy"), "no-referrer");
+  const shared = token(signedIn);
+  assert.match(shared, /^__Host-pov_demo=/);
+  assert.equal(
+    (await request("/api/access", { headers: { cookie: shared } })).status,
+    200,
+  );
+});
+
 test("hosted shared sign-in protects HTML, assets, all JSON and persona selection with exact host/proto/origin", async (t) => {
   const app = await protectedApp(t);
   const { request, login, token, persona, select } = app;
