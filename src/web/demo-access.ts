@@ -3,6 +3,7 @@ import {
   type ErrorRequestHandler,
   type Request,
   type RequestHandler,
+  type Response,
   Router,
   urlencoded,
 } from "express";
@@ -31,6 +32,15 @@ function signInPage(failed = false) {
 ${failed ? '<p role="alert">Sign-in could not be completed. Check your access code or try again later.</p>' : ""}
 <form method="post" action="/sign-in"><label>Shared access code <input type="password" name="password" autocomplete="current-password" required maxlength="256"></label> <button type="submit">Sign in</button></form>
 </main></body></html>`;
+}
+
+function sendSignInPage(response: Response, status: number, failed = false) {
+  // A no-referrer form navigation can send Origin: null, which the POST gate rejects.
+  response
+    .set("Referrer-Policy", "same-origin")
+    .status(status)
+    .type("html")
+    .send(signInPage(failed));
 }
 
 export function createDemoAccess(
@@ -101,9 +111,7 @@ export function createDemoAccess(
   };
   router.use(boundary);
 
-  router.get("/sign-in", (_request, response) =>
-    response.status(200).type("html").send(signInPage()),
-  );
+  router.get("/sign-in", (_request, response) => sendSignInPage(response, 200));
   router.post(
     "/sign-in",
     (request, response, next) => {
@@ -113,11 +121,7 @@ export function createDemoAccess(
         attempts = 0;
       }
       if (++attempts > maxLoginAttempts) {
-        response
-          .set("Retry-After", "60")
-          .status(429)
-          .type("html")
-          .send(signInPage(true));
+        sendSignInPage(response.set("Retry-After", "60"), 429, true);
         return;
       }
       if (!request.is("application/x-www-form-urlencoded")) {
@@ -135,7 +139,7 @@ export function createDemoAccess(
         password.length <= 256;
       const candidate = scryptSync(valid ? password : "invalid", salt, 32);
       if (!timingSafeEqual(candidate, passwordHash) || !valid) {
-        response.status(401).type("html").send(signInPage(true));
+        sendSignInPage(response, 401, true);
         return;
       }
       const previous = cookie(request);
@@ -172,7 +176,7 @@ export function createDemoAccess(
     }
     if (request.path === "/api" || request.path.startsWith("/api/"))
       response.status(401).json({ error: "workspace_sign_in_required" });
-    else response.status(401).type("html").send(signInPage());
+    else sendSignInPage(response, 401);
   });
   const errors: ErrorRequestHandler = (error, _request, response, _next) => {
     response
