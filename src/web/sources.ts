@@ -87,11 +87,7 @@ export function sourcesRouter(
       const source = Object.hasOwn(paths, slug) ? paths[slug] : undefined;
       const action = data(request).action ?? "sync";
       if (!source) throw new WorkspaceError(404, "source_not_found");
-      if (
-        action !== "sync" &&
-        (source !== "eval_instances" ||
-          (action !== "advance" && action !== "replay"))
-      ) {
+      if (action !== "sync") {
         throw new WorkspaceError(400, "invalid_source_action");
       }
       response.json(await integrations.sync(actor(request), source, action));

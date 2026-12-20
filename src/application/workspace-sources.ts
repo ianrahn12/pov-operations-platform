@@ -269,6 +269,28 @@ export function createWorkspaceSources(
     return batch;
   }
 
+  function stableEvalFeed(records: readonly SourceRecord[]) {
+    const accepted = store.all("eval_instances");
+    const requests = new Set(
+      accepted
+        .filter((record) => record.kind === "eval_request")
+        .map((record) => record.key.externalId),
+    );
+    if (!requests.size) return records;
+    const keys = new Set(accepted.map((record) => record.key.externalId));
+    // Accepted retirement/replacement facts win over the generated baseline.
+    // Only missing members of an existing request may arrive on a normal sync.
+    return [
+      ...accepted,
+      ...records.filter(
+        (record) =>
+          record.kind === "eval_instance" &&
+          requests.has(record.requestKey.externalId) &&
+          !keys.has(record.key.externalId),
+      ),
+    ];
+  }
+
   async function sync(
     actor: Actor,
     source: SourceSystem = "eval_instances",
@@ -282,9 +304,8 @@ export function createWorkspaceSources(
           ? revision
           : action === "advance"
             ? Math.min(revision + 1, FIXTURE_STAGES.length - 1)
-            : action === "sync"
-              ? Math.max(revision, 1)
-              : revision;
+            : revision;
+      const stableEval = source === "eval_instances" && action === "sync";
       const startedAt = now();
       const failed = (status: "failed" | "blocked", error: string) => {
         const result: SourceRun = {
@@ -345,7 +366,11 @@ export function createWorkspaceSources(
       try {
         const batch = validated(
           source,
-          await pull(source, next, seedAnchor ?? FIXTURE_SEED_ANCHOR),
+          await pull(
+            source,
+            stableEval ? 2 : next,
+            seedAnchor ?? FIXTURE_SEED_ANCHOR,
+          ),
         );
         writeTransaction(database, () => {
           const finishedAt = now();
@@ -353,7 +378,7 @@ export function createWorkspaceSources(
             database,
             actor.id,
             finishedAt,
-          ).accept(batch.records);
+          ).accept(stableEval ? stableEvalFeed(batch.records) : batch.records);
           store.finish(
             source,
             mode,

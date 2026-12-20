@@ -12,12 +12,6 @@ import { type SourceDecision, sourceApi } from "./source-api.ts";
 import { useAction } from "./workspace-api.tsx";
 import "./sources.css";
 
-const stages = [
-  "Baseline",
-  "ServiceNow member",
-  "Moveworks member",
-  "Replacement + unmatched request",
-];
 const labels = {
   live: "Read-only API",
   fixture: "Sample data",
@@ -164,7 +158,7 @@ export function SourcesIntegrationsPage() {
     return () => controller.abort();
   }, []);
 
-  function sync(source: SourceSystem, action: "sync" | "advance" | "replay") {
+  function sync(source: SourceSystem, action: "sync") {
     void run(async () => {
       const next = await sourceApi.sync(source, action);
       setData(next);
@@ -196,11 +190,8 @@ export function SourcesIntegrationsPage() {
               : " · PurpleSuite records are read only."}
           </p>
           <p>
-            {data.environmentScenario === "plan_backed"
-              ? "POV environment records"
-              : `Stage ${data.revision}: ${stages[data.revision] ?? "Unknown"}`}{" "}
-            · {data.requestCount} requests · {data.instanceCount} Eval Instances
-            · {data.grantCount} Labs grants
+            POV environment records · {data.requestCount} requests ·{" "}
+            {data.instanceCount} Eval Instances · {data.grantCount} Labs grants
           </p>
           {feedback}
           <div className="sources-grid">
@@ -233,33 +224,13 @@ export function SourcesIntegrationsPage() {
                   </dl>
                   {attempt?.error && <p role="alert">{attempt.error}</p>}
                   <div className="sources-actions">
-                    {source === "eval_instances" &&
-                    data.environmentScenario !== "plan_backed" ? (
-                      <>
-                        <button
-                          type="button"
-                          disabled={busy || data.revision >= 3}
-                          onClick={() => sync(source, "advance")}
-                        >
-                          Next Eval Instances stage
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => sync(source, "replay")}
-                        >
-                          Repeat current stage
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => sync(source, "sync")}
-                      >
-                        Sync {sourceNames[source]}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => sync(source, "sync")}
+                    >
+                      Sync {sourceNames[source]}
+                    </button>
                   </div>
                 </section>
               ),

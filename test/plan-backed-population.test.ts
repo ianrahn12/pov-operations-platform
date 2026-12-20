@@ -291,6 +291,26 @@ test("canonical environments replay and reset without new POVs or authoritative 
     assert.equal(identity(), originalLinks);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM povs").get()?.n, 24);
   }
+  const member = sourceStore(db)
+    .all("eval_instances")
+    .find((r) => r.kind === "eval_instance");
+  assert.ok(member?.kind === "eval_instance");
+  const retired = { ...member, status: "retired", retiredOn: now.slice(0, 10) };
+  const replacement = {
+    ...member,
+    key: {
+      source: "eval_instances" as const,
+      externalId: `${member.key.externalId}:replacement`,
+    },
+  };
+  writeTransaction(db, () =>
+    sourceReconciliation(db, admin.id, now).accept([retired, replacement]),
+  );
+  await api.sync(admin, "eval_instances");
+  assert.deepEqual(sourceStore(db).read(retired.key), retired);
+  assert.deepEqual(sourceStore(db).read(replacement.key), replacement);
+  assert.equal(identity(), originalLinks);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM povs").get()?.n, 24);
   const open = result.assignments.find((row) => {
     const pov = registryStore(db).find(row.povId);
     return pov?.type === "traditional" && pov.lifecycle !== "closed";

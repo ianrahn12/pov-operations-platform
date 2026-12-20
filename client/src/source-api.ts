@@ -33,7 +33,7 @@ export const sourceApi = {
     ),
   status: (signal: AbortSignal) =>
     api<IntegrationSourcesView>("/integrations", signal),
-  sync: (source: SourceSystem, action: "sync" | "advance" | "replay") =>
+  sync: (source: SourceSystem, action: "sync") =>
     post<IntegrationSourcesView>(
       `/integrations/${source.replaceAll("_", "-")}/sync`,
       { action },

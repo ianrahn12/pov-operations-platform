@@ -286,7 +286,7 @@ test("the seeded Lantern retains its ID through staffing, Eval Instance replay, 
     requestCount,
     instanceCount,
   ];
-  assert.deepEqual(countEval(first), ["2026-06-15", 1, 1, 1]);
+  assert.deepEqual(countEval(first), ["2026-06-15", 0, 1, 2]);
   const replay = await request<IntegrationSourcesView>(
     "/integrations/eval-instances/sync",
     200,
@@ -315,7 +315,10 @@ test("the seeded Lantern retains its ID through staffing, Eval Instance replay, 
       externalId,
       platform,
     ]),
-    [["fixture-instance-lantern-sn", "servicenow"]],
+    [
+      ["fixture-instance-lantern-sn", "servicenow"],
+      ["fixture-instance-lantern-mw", "moveworks"],
+    ],
   );
   assert.deepEqual(
     (await request<PovDetail>(`/povs/${separate.povId}`, 200)).environments,
@@ -370,6 +373,7 @@ test("the seeded Lantern retains its ID through staffing, Eval Instance replay, 
     [
       "environment_linked",
       "eval_instance_accepted",
+      "eval_instance_accepted",
       "pov_closed",
       "staffing_changed",
     ],
@@ -380,7 +384,7 @@ test("the seeded Lantern retains its ID through staffing, Eval Instance replay, 
       .prepare("SELECT new_count FROM sync_runs ORDER BY rowid")
       .all()
       .map(({ new_count }) => new_count),
-    [2, 0],
+    [3, 0],
   );
 
   app
