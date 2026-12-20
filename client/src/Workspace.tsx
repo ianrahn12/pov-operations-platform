@@ -63,54 +63,50 @@ function Registration({ index }: { index: RegistryIndex }) {
     <section aria-labelledby="register-heading">
       <details className="workspace-disclosure">
         <summary id="register-heading">Register a POV</summary>
-        {index.registrationOpportunities.length ? (
-          <form onSubmit={submit}>
-            <label>
-              Opportunity{" "}
-              <select
-                name="opportunityId"
-                value={opportunityId}
-                onChange={(event) => setOpportunityId(event.target.value)}
-              >
-                {index.registrationOpportunities.map((opp) => (
-                  <option key={opp.id} value={opp.id}>
-                    {opp.accountName} / {opp.opportunityName}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p>
-              {existing.length
-                ? "POVs you can see on this opportunity:"
-                : "No POVs in your current scope on this opportunity."}
-            </p>
-            {existing.length > 0 && (
-              <ul>
-                {existing.map((row) => (
-                  <li key={row.povId}>
-                    <a href={povLink(row.povId)}>{row.name}</a>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <label>
-              POV name <input name="name" required maxLength={120} />
-            </label>
-            <label>
-              Evaluation type{" "}
-              <select name="type">
-                <option value="traditional">Traditional</option>
-                <option value="labs">Lab-based</option>
-              </select>
-            </label>
-            <p className="muted">Required product: Moveworks</p>
-            <button type="submit" disabled={action.busy}>
-              Register POV
-            </button>
-          </form>
-        ) : (
-          <p>No eligible opportunities are available in this view.</p>
-        )}
+        <form onSubmit={submit}>
+          <label>
+            Opportunity{" "}
+            <select
+              name="opportunityId"
+              value={opportunityId}
+              onChange={(event) => setOpportunityId(event.target.value)}
+            >
+              {index.registrationOpportunities.map((opp) => (
+                <option key={opp.id} value={opp.id}>
+                  {opp.accountName} / {opp.opportunityName}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p>
+            {existing.length
+              ? "POVs you can see on this opportunity:"
+              : "No POVs in your current scope on this opportunity."}
+          </p>
+          {existing.length > 0 && (
+            <ul>
+              {existing.map((row) => (
+                <li key={row.povId}>
+                  <a href={povLink(row.povId)}>{row.name}</a>
+                </li>
+              ))}
+            </ul>
+          )}
+          <label>
+            POV name <input name="name" required maxLength={120} />
+          </label>
+          <label>
+            Evaluation type{" "}
+            <select name="type">
+              <option value="traditional">Traditional</option>
+              <option value="labs">Lab-based</option>
+            </select>
+          </label>
+          <p className="muted">Required product: Moveworks</p>
+          <button type="submit" disabled={action.busy}>
+            Register POV
+          </button>
+        </form>
       </details>
       {action.notice}
     </section>
@@ -137,7 +133,9 @@ function MyWorkspacePage() {
                 </>
               )}
             </Loaded>
-            <Registration index={index} />
+            {index.registrationOpportunities.length > 0 && (
+              <Registration index={index} />
+            )}
           </>
         )}
       </Loaded>

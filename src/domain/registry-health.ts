@@ -143,7 +143,7 @@ export function evaluatePovHealth(
       input.manualRiskReason,
     );
   if ((lifecycle === "planned" || lifecycle === "active") && !input.primeSeId)
-    add(execution, "unassigned", "no_prime", "Assign a primary SE.");
+    add(execution, "unassigned", "no_prime", "Assign an accountable prime SE.");
   if (lifecycle === "active") {
     if (targetCompletionOn && targetCompletionOn < asOf)
       add(

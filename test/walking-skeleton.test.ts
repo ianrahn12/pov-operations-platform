@@ -738,6 +738,22 @@ test("cancellation before assignment is team-only and reassignment freezes closu
   );
 });
 
+test("a manually resolved unassigned alert stays resolved after re-evaluation, keeping its stored reason", async (t) => {
+  const app = await start(t);
+  const { request, select } = app;
+  await select("fixture-manager");
+  const [alert] = await request<RegistryNotification[]>("/notifications", 200);
+  assert.equal(alert?.reason, "Assign an accountable prime SE.");
+  await request(`/notifications/${alert.id}`, 200, "PUT", {
+    action: "resolve",
+  });
+  for (let i = 0; i < 2; i++) {
+    const after = await request<RegistryNotification[]>("/notifications", 200);
+    assert.equal(after.length, 1);
+    assert.equal(after[0]?.id, alert.id);
+    assert.ok(after[0]?.resolvedAt);
+  }
+});
 test("execution stays separate from provisioning and notification occurrences follow rule state", async (t) => {
   const app = await start(t);
   const { request, select } = app;

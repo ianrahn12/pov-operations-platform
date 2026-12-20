@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { alertReasonLabel } from "../client/src/alert-labels.ts";
 import { personLabel } from "../client/src/people-labels.ts";
 import {
   appliedReportSelections,
@@ -188,4 +189,12 @@ test("People labels preserve distinct practice but do not repeat identical team 
     personLabel({ name: "Ellis Cove", practice: "Core SE" }),
     "Ellis Cove · Practice: Core SE",
   );
+});
+
+test("legacy stored alert reasons are relabelled for display only", () => {
+  assert.equal(
+    alertReasonLabel("Assign an accountable prime SE."),
+    "Assign a primary SE.",
+  );
+  assert.equal(alertReasonLabel("Target date passed."), "Target date passed.");
 });

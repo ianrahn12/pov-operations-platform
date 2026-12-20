@@ -7,6 +7,7 @@ import type {
   RegistryRow,
   RegistrySettings,
 } from "../../src/contracts/registry.ts";
+import { alertReasonLabel } from "./alert-labels.ts";
 import { api, Loaded, useAction, useApi } from "./workspace-api.tsx";
 import { filterWorkspaceRows } from "./workspace-filters.ts";
 
@@ -286,7 +287,7 @@ function AlertCard({
             ? "Acknowledged"
             : "Open"}
       </strong>
-      <p>{alert.reason}</p>
+      <p>{alertReasonLabel(alert.reason)}</p>
       <p>
         {alert.owner}
         {alert.target && (
@@ -405,7 +406,7 @@ export function WorkspaceActivity({
               .slice(0, 5)
               .map((alert) => (
                 <li key={alert.id}>
-                  {alert.reason}{" "}
+                  {alertReasonLabel(alert.reason)}{" "}
                   {alert.target && (
                     <a href={alert.target.href}>{alert.target.label}</a>
                   )}
