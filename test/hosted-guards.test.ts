@@ -347,6 +347,55 @@ test("hosted sign-in HTML preserves the same-origin form submission without acce
   );
 });
 
+test("sign-in presentation loads anonymously without relaxing the hosted boundary", async (t) => {
+  const { request } = await protectedApp(t);
+  const page = await request("/sign-in");
+  const html = await page.text();
+  assert.match(
+    html,
+    /<title>Sign in \| Factory \| POV Operations Platform<\/title>/,
+  );
+  assert.match(html, /<link rel="stylesheet" href="\/sign-in.css">/);
+  assert.match(html, /<label for="access-code">Shared access code<\/label>/);
+  assert.match(
+    html,
+    /<input id="access-code" type="password" name="password" autocomplete="current-password" required maxlength="256" aria-describedby="access-help">/,
+  );
+  assert.doesNotMatch(html, /<style\b|\sstyle=|<script\b/);
+
+  for (const method of ["GET", "HEAD"]) {
+    const stylesheet = await request("/sign-in.css", { method });
+    assert.equal(stylesheet.status, 200);
+    assert.match(stylesheet.headers.get("content-type") ?? "", /^text\/css\b/);
+    assert.equal(stylesheet.headers.get("cache-control"), "no-store");
+    assert.equal(stylesheet.headers.get("x-content-type-options"), "nosniff");
+    assert.match(
+      stylesheet.headers.get("content-security-policy") ?? "",
+      /style-src 'self';/,
+    );
+    assert.deepEqual(stylesheet.headers.getSetCookie(), []);
+    const css = await stylesheet.text();
+    if (method === "HEAD") assert.equal(css, "");
+    else {
+      assert.match(css, /\.sign-in-card\s*\{/);
+      assert.doesNotMatch(css, /@import|url\(/);
+    }
+  }
+  for (const headers of [
+    { host: "unapproved.invalid" },
+    { "x-forwarded-proto": "http" },
+    { "x-forwarded-proto": "https,http" },
+    { "sec-fetch-site": "cross-site" },
+  ] as Record<string, string>[]) {
+    const denied = await request("/sign-in.css", { headers });
+    assert.equal(denied.status, 403);
+    assert.deepEqual(await denied.json(), { error: "demo_request_denied" });
+  }
+  for (const path of ["/", "/assets/anything.css", "/api/access"]) {
+    assert.equal((await request(path)).status, 401, path);
+  }
+});
+
 test("hosted shared sign-in protects HTML, assets, all JSON and persona selection with exact host/proto/origin", async (t) => {
   const app = await protectedApp(t);
   const { request, login, token, persona, select } = app;

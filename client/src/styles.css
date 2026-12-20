@@ -1,7 +1,14 @@
 :root {
+  --text: #242320;
+  --muted: #65615b;
+  --page-bg: #f6f4f0;
+  --border: #e3dfd8;
+  --control-border: #8a847b;
+  --surface-muted: #eeeae4;
+  --brand-accent: #a83b14;
   color-scheme: light;
-  color: #182638;
-  background: #f4f7fa;
+  color: var(--text);
+  background: var(--page-bg);
   font:
     1rem / 1.55 system-ui,
     sans-serif;
@@ -9,6 +16,7 @@
 
 body {
   margin: 0;
+  border-top: 3px solid var(--brand-accent);
 }
 
 main {
@@ -18,7 +26,7 @@ main {
 }
 
 .eyebrow {
-  color: #216058;
+  color: var(--brand-accent);
   margin: 0 0 0.75rem;
   font-size: 0.8rem;
   font-weight: 750;
@@ -34,7 +42,7 @@ h1 {
 }
 
 .intro {
-  color: #485a70;
+  color: var(--muted);
   font-size: 1.15rem;
 }
 
@@ -42,7 +50,7 @@ section {
   margin-top: 2rem;
   padding: clamp(1rem, 5vw, 2rem);
   background: #fff;
-  border: 1px solid #d8e2eb;
+  border: 1px solid var(--border);
   border-radius: 1rem;
 }
 
@@ -54,9 +62,9 @@ h2 {
 .service-status {
   margin-block: 1rem;
   padding: 0.75rem 1rem;
-  border: 1px solid #d8e2eb;
+  border: 1px solid var(--border);
   border-radius: 0.625rem;
-  background: #f4f7fa;
+  background: var(--page-bg);
 }
 
 .service-status p {
@@ -75,13 +83,13 @@ h2 {
 }
 
 a {
-  color: #165e57;
+  color: var(--brand-accent);
   font-weight: 700;
   text-underline-offset: 0.2em;
 }
 
 a:focus-visible {
-  outline: 2px solid #165e57;
+  outline: 2px solid var(--brand-accent);
   outline-offset: 4px;
 }
 
@@ -101,18 +109,60 @@ a:focus-visible {
 
 .workspace-header {
   justify-content: space-between;
+  padding-block: 0.5rem 1.5rem;
+}
+
+.workspace-header > * {
+  min-width: 0;
+}
+
+.persona-form {
+  max-width: 100%;
 }
 
 .workspace nav {
   padding-block: 1rem;
-  border-bottom: 1px solid #ccd9e4;
+  border-bottom: 1px solid var(--border);
   margin-bottom: 2rem;
+}
+
+.brand-lockup {
+  border-left: 3px solid var(--brand-accent);
+  padding-left: 1rem;
 }
 
 .brand {
   margin: 0;
-  font-size: 1.25rem;
-  font-weight: 750;
+  font-size: 1.9rem;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.06em;
+}
+
+.brand-context {
+  margin: 0.3rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.status-brand {
+  margin-bottom: 2rem;
+}
+
+.workspace nav a {
+  padding: 0.45rem 0.65rem;
+  border-radius: 0.4rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.workspace nav a:hover,
+.workspace nav a[aria-current="page"] {
+  color: var(--brand-accent);
+  background: var(--surface-muted);
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
 }
 
 .workspace h1 {
@@ -148,10 +198,20 @@ a:focus-visible {
   font: inherit;
   color: inherit;
   background: #fff;
-  border: 1px solid #8093a6;
+  border: 1px solid var(--control-border);
   border-radius: 0.4rem;
   padding: 0.43rem 0.7rem;
   max-width: 100%;
+}
+
+.workspace input:where(:not([type="checkbox"], [type="radio"])),
+.workspace select,
+.workspace button {
+  min-height: 2.75rem;
+}
+
+.workspace :is(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--brand-accent);
 }
 
 .workspace textarea {
@@ -160,11 +220,16 @@ a:focus-visible {
 }
 
 .workspace button {
-  background: #145b53;
+  background: var(--brand-accent);
   color: #fff;
-  border-color: #145b53;
+  border-color: var(--brand-accent);
   font-weight: 700;
   cursor: pointer;
+}
+
+.workspace button:hover:where(:not(:disabled)) {
+  background: #8b3011;
+  border-color: #8b3011;
 }
 
 .workspace button:disabled {
@@ -173,12 +238,12 @@ a:focus-visible {
 }
 
 .workspace :focus-visible {
-  outline: 2px solid #166d61;
+  outline: 2px solid var(--brand-accent);
   outline-offset: 3px;
 }
 
 .workspace fieldset {
-  border: 1px solid #ccd9e4;
+  border: 1px solid var(--border);
   border-radius: 0.5rem;
   padding: 0.75rem 1rem;
   min-width: 0;
@@ -205,12 +270,12 @@ a:focus-visible {
 }
 
 .workspace .muted {
-  color: #485a70;
+  color: var(--muted);
 }
 
 .workspace .notice {
   margin-block: 0.5rem 0;
-  color: #145b53;
+  color: var(--brand-accent);
 }
 
 .workspace [role="alert"] {
@@ -229,7 +294,7 @@ a:focus-visible {
 }
 
 .workspace :is(th, td) {
-  border-bottom: 1px solid #d8e2eb;
+  border-bottom: 1px solid var(--border);
   padding: 0.55rem 0.75rem;
 }
 
@@ -253,8 +318,8 @@ a:focus-visible {
   display: inline-block;
   border-radius: 0.35rem;
   padding: 0.1rem 0.4rem;
-  color: #364a60;
-  background: #e8eff5;
+  color: var(--muted);
+  background: var(--surface-muted);
   font-size: 0.85rem;
   font-weight: 700;
 }
@@ -280,7 +345,7 @@ a:focus-visible {
 }
 
 .registry-alert {
-  border-bottom: 1px solid #d8e2eb;
+  border-bottom: 1px solid var(--border);
   padding: 0.75rem 0;
 }
 
@@ -299,6 +364,6 @@ a:focus-visible {
 }
 
 .workspace summary:focus-visible {
-  outline: 2px solid #165e57;
+  outline: 2px solid var(--brand-accent);
   outline-offset: 4px;
 }
