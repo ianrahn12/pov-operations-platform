@@ -219,21 +219,29 @@ export function createPlanWorkspaces(
       )
         throw new WorkspaceError(409, "plan_content_not_editable");
       const criteriaJson = JSON.stringify(criteria);
-      const applied = db
+      const previous = db
         .prepare(
-          "SELECT 1 FROM plan_applications WHERE pov_id = ? AND external_id = ? AND revision IS ? AND scope IS ? AND criteria_json = ?",
+          "SELECT external_id AS planId, revision, scope, criteria_json AS criteria FROM plan_applications WHERE pov_id = ? ORDER BY rowid DESC LIMIT 1",
         )
-        .get(povId, externalId, input.expectedRevision, scope, criteriaJson);
-      // A replay must never restore imported content over later manual edits.
-      if (applied) return { status: "unchanged" };
+        .get(povId) as
+        | {
+            planId: string;
+            revision: string | null;
+            scope: string | null;
+            criteria: string;
+          }
+        | undefined;
+      // Only the current application is a replay; historical content can recur.
+      if (
+        previous?.planId === externalId &&
+        previous.revision === input.expectedRevision &&
+        previous.scope === scope &&
+        previous.criteria === criteriaJson
+      )
+        return { status: "unchanged" };
       const before = snapshot(povId);
       if (digest(before) !== input.expectedWorkspaceRevision)
         throw new WorkspaceError(409, "workspace_revision_changed");
-      const previous = db
-        .prepare(
-          "SELECT scope, criteria_json AS criteria FROM plan_applications WHERE pov_id = ? ORDER BY rowid DESC LIMIT 1",
-        )
-        .get(povId) as { scope: string | null; criteria: string } | undefined;
       if (
         previous
           ? digest(before) !==

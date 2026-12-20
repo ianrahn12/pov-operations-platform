@@ -20,7 +20,7 @@ Two distinct plan IDs can link to one same-opportunity POV. Applying one does no
 
 ## Manual edits and concurrency
 
-Initial apply requires empty local scope and criteria. A subsequent changed plan (even with a null or unchanged revision) requires current editable content to equal the last applied snapshot. Source and workspace revisions are checked inside the write transaction. Replaying an already applied source ID/revision and normalized scope/criteria snapshot is a no-op, including after manual edits. This intentionally never restores old imported content. CRM facts, source records, products, staffing, lifecycle and provider records are not changed by apply. Audit records retain source ID/revision, selected criteria provenance, actor and reason.
+Initial apply requires empty local scope and criteria. A subsequent changed plan (even with a null or unchanged revision) requires current editable content to equal the last applied snapshot. Source and workspace revisions are checked inside the write transaction. Replaying the latest applied source ID/revision and normalized scope/criteria snapshot is a no-op, including after manual edits. An earlier snapshot may legitimately recur (X → Y → X), creating a new immutable application; only an identical latest application is a replay. Manual content still blocks a new apply. CRM facts, source records, products, staffing, lifecycle and provider records are not changed by apply. Audit records retain source ID/revision, selected criteria provenance, actor and reason.
 
 Errors: `plan_revision_changed`, `workspace_revision_changed`, `manual_plan_content_conflict`, `incompatible_plan_target`, `plan_not_linked`, `plan_content_not_editable`, plus existing role/visibility errors.
 

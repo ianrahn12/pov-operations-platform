@@ -113,7 +113,7 @@ test("schema1 Hybrid v1 upgrade preserves existing directory, approval and POV; 
   await initializeSourceWorkspace(db);
   assert.deepEqual(directory(db), before);
   assert.deepEqual(db.prepare("SELECT * FROM povs").all(), povs);
-  assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, 4);
+  assert.equal(db.prepare("PRAGMA user_version").get()?.user_version, 5);
   const admin = {
     id: "fixture-admin",
     role: "admin" as const,

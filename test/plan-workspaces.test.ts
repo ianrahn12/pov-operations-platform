@@ -567,7 +567,7 @@ test("plan HTTP routes validate revisions and expose only existing scoped source
   );
 });
 
-test("schema4 index upgrade preserves applied snapshots and audit rows while allowing same-revision content", async (t) => {
+test("schema5 index upgrade preserves applied snapshots and audit rows while allowing same-revision content", async (t) => {
   const { db, plans, povId, plan, input, accept } = await setup();
   t.after(() => db.close());
   plans.link(owner, povId, plan.key.externalId, input);
@@ -578,7 +578,7 @@ test("schema4 index upgrade preserves applied snapshots and audit rows while all
     });
   apply();
   db.exec(
-    "DROP INDEX plan_application_content; CREATE UNIQUE INDEX plan_application_revision ON plan_applications(pov_id,external_id,json_array(revision)); PRAGMA user_version=3",
+    "DROP INDEX plan_application_history; CREATE UNIQUE INDEX plan_application_content ON plan_applications(pov_id,external_id,json_array(revision,scope,criteria_json)); PRAGMA user_version=4",
   );
   const before = JSON.stringify({
     applications: db.prepare("SELECT * FROM plan_applications").all(),
@@ -595,4 +595,45 @@ test("schema4 index upgrade preserves applied snapshots and audit rows while all
   accept({ ...plan, scope: "Same revision after schema upgrade" });
   assert.equal(apply().status, "applied");
   assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+test("content and plan cycles apply the current selection at null or unchanged revision", async (t) => {
+  for (const revision of [undefined, "r1"]) {
+    const { db, plans, povId, plan, accept, input, store } = await setup();
+    t.after(() => db.close());
+    const select = { ...input, expectedRevision: revision ?? null };
+    const original = { ...plan, revision };
+    accept(original);
+    plans.link(owner, povId, plan.key.externalId, select);
+    const apply = (id = plan.key.externalId) =>
+      plans.apply(owner, povId, id, {
+        ...select,
+        expectedWorkspaceRevision: plans.view(owner, povId).workspaceRevision,
+      });
+    assert.equal(apply().status, "applied");
+    accept({ ...original, scope: "Y" });
+    assert.equal(apply().status, "applied");
+    accept(original);
+    assert.equal(apply().status, "applied");
+    assert.equal(store.find(povId)?.scope, original.scope);
+    const other = {
+      ...original,
+      key: { source: "purple_pages" as const, externalId: "cycle-other-plan" },
+    };
+    accept(other);
+    plans.link(owner, povId, other.key.externalId, select);
+    assert.equal(apply(other.key.externalId).status, "applied");
+    assert.equal(apply().status, "applied");
+    assert.equal(
+      db.prepare("SELECT COUNT(*) AS n FROM plan_applications").get()?.n,
+      5,
+    );
+    db.prepare("UPDATE povs SET scope='Manual cycle scope' WHERE id=?").run(
+      povId,
+    );
+    assert.equal(apply().status, "unchanged");
+    accept({ ...original, scope: "Y" });
+    assert.throws(() => apply(), denied("manual_plan_content_conflict"));
+    assert.equal(store.find(povId)?.scope, "Manual cycle scope");
+  }
 });
