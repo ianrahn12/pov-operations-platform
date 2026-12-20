@@ -1,9 +1,9 @@
 # Trusted Business Logic Assurance
 
-This workflow is inactive by default. It is distinct from required Node 22 checks
-and automatic Droid PR Security Review. The deterministic job can run without an
-assurance key; green deterministic checks or a skipped advisory job do not prove
-that Droid ran.
+This workflow uses ephemeral GitHub-hosted Ubuntu. It is distinct from required
+Node 22 checks and automatic Droid PR Security Review. The deterministic job
+does not use secrets. Green deterministic checks or a skipped advisory job do
+not prove that Droid ran.
 
 ## Owner activation, after explicit approval
 
@@ -17,35 +17,19 @@ that Droid ran.
    set a repository or organization secret of that name. Do not grant credentials
    for GitHub writes, PurpleSuite, Railway, another model provider, or a real
    workspace. Existing PR review uses its own configuration.
-3. Provision a one-job ephemeral, unprivileged glibc Linux x64 runner, in
-   `pov-assurance-restricted` with label `pov-assurance-linux-x64`. Restrict the
-   group to this repository and the assurance workflow on `main`; do not share
-   it with PRs, forks or unrelated jobs. Before adding a key, prove the locked CLI
-   installs from the approved registry, all required flags exist, and the
-   restricted process boundary works on that exact image.
-4. The image/network owner must supply the root-owned, non-writable executable
-   `/usr/local/libexec/pov-assurance-guard`. The workflow calls `verify` without
-   credentials and `run -- <program> <args...>` for Droid. `verify` must fail if
-   the enforced restricted runtime policy is absent or ineffective. `run` must
-   repeat that check and run the process and its descendants under the policy,
-   preserving the narrowly passed environment and returning the command's exit
-   status. The runtime should see only the reviewed snapshot, its clean writable
-   state and the runtime files needed to execute, not the full checkout or
-   runner home. It may reach only the organization's approved Factory
-   HTTPS hosts (and infrastructure required to resolve them). Keep GitHub and
-   package registry access outside the Droid process boundary, for checkout and
-   installation only. Verify default-deny enforcement, including direct IP,
-   IPv6, alternate DNS, proxies and inherited credentials. Do not probe live
-   PurpleSuite or Railway to test denial. The policy is independently managed
-   on the runner; a label, permissive proxy or script that just exits zero is
-   not a guard. Discard the runner and filesystem after each job.
-5. Only after these checks set the repository variable
-   `POV_ASSURANCE_ACTIVATION=verified-restricted-runner-v1`. Remove the variable
-   if any prerequisite becomes uncertain. Do not enable a broadly networked
-   runner as a fallback. Use the owner's environment approval for each run.
+3. Verify these controls before an authorized merge that would trigger the
+   workflow. If the repository cannot enforce the `main`-only environment and
+   required review/check rules, do not supply the key. Use the owner's
+   environment approval for each run. The job checks the pinned CLI version and
+   required flags on Linux before giving the key to the Droid step only.
 
-See [Factory locked-down CLI setup](https://docs.factory.com/droid-exec/ci-and-locked-down-environments)
-and the [Factory outbound network allowlist](https://docs.factory.com/enterprise/network-and-deployment#outbound-network-allowlist).
+The MVP does not configure **network-level egress restriction**; that is a
+Phase 2 hardening item. The MVP uses fixture/mocked tests, a sanitized synthetic
+snapshot, no live data or provider credentials, and a Droid tool allowlist of
+`Read`, `Glob` and `Grep`, with no shell or network tools. These controls do not
+claim that the runner itself has a Factory-only network path.
+
+See [Factory locked-down CLI setup](https://docs.factory.com/droid-exec/ci-and-locked-down-environments).
 
 ## Evidence to retain
 

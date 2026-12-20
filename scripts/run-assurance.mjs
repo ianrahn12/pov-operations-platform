@@ -14,11 +14,8 @@ if (!home || !evidence || !workspace || !key?.trim() || !PATH) {
 }
 
 const run = spawnSync(
-  "/usr/local/libexec/pov-assurance-guard",
+  join(workspace, "tools/assurance-cli/node_modules/.bin/droid"),
   [
-    "run",
-    "--",
-    join(workspace, "tools/assurance-cli/node_modules/.bin/droid"),
     "exec",
     "--no-cloud-sync",
     "--no-telemetry",
