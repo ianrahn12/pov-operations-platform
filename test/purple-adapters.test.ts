@@ -525,6 +525,72 @@ test("Pages replays complete lists, preserving exact names, criteria, and indepe
   assert.equal(updated.revision, laterNoteRevision);
 });
 
+test("Pages accepts numbered section prefixes with the same exact-section output as unnumbered headings", async () => {
+  const prefixes: Record<string, string> = {
+    "Engagement overview": "1. ",
+    "Technical scope": "3 - ",
+    "Technical success criteria": "6) ",
+  };
+  const numbered = {
+    ...plan,
+    content: plan.content.map((item) => {
+      const text = item.content.map((piece) => piece.text).join("");
+      return item.type === "heading" && prefixes[text]
+        ? block("heading", prefixes[text], text)
+        : item;
+    }),
+  };
+  const pull = (row: typeof plan) =>
+    createPurplePagesAdapter(
+      config,
+      fakeFetch(() => Response.json(page([library, row]))).fetch,
+    ).pull();
+  const expected = await pull(plan);
+  assert.deepEqual(await pull(numbered), expected);
+  assert.equal(expected.records[0]?.criteria?.length, 2);
+  assert.equal(expected.records[0]?.relationship.accountName, accountName);
+});
+
+test("Pages rejects near-miss required overview titles instead of fuzzy matching", async () => {
+  for (const heading of [
+    "1. Engagement overview notes",
+    "Engagement overview notes",
+    "Part 1. Engagement overview",
+  ]) {
+    const row = {
+      ...plan,
+      content: [block("heading", heading), ...plan.content.slice(1)],
+    };
+    await assert.rejects(
+      createPurplePagesAdapter(
+        config,
+        fakeFetch(() => Response.json(page([library, row]))).fetch,
+      ).pull(),
+      errorCode("invalid_response"),
+    );
+  }
+});
+
+test("Pages rejects a numbered section duplicating the unnumbered section", async () => {
+  for (const heading of [
+    "1. Engagement overview",
+    "3 - Technical scope",
+    "6) Technical success criteria",
+  ]) {
+    const row = {
+      ...plan,
+      content: [...plan.content, block("heading", heading)],
+    };
+    await assert.rejects(
+      createPurplePagesAdapter(
+        config,
+        fakeFetch(() => Response.json(page([library, row]))).fetch,
+      ).pull(),
+      errorCode("invalid_response"),
+    );
+  }
+});
+
 test("successful empty lists stay distinct from authentication or authorization failures", async () => {
   const provider = fakeFetch(() => Response.json(empty));
   assert.deepEqual(

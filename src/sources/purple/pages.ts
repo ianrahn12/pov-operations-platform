@@ -50,7 +50,10 @@ function readSections(content: unknown) {
       .join("");
     if (!nonblank(text)) continue;
     if (block.type === "heading") {
-      const heading = text.trim().toLowerCase();
+      const heading = text
+        .trim()
+        .replace(/^\d+(?:[.)]\s+|\s+-\s+)/, "")
+        .toLowerCase();
       lines = undefined;
       if (!sectionNames.has(heading)) continue;
       if (sections.has(heading)) throw new PurpleReadError("invalid_response");
