@@ -36,8 +36,8 @@ On other platforms use `npm` in place of `npm.cmd`. Vite builds the client into 
 
 Open `http://127.0.0.1:3000`. To rehearse on a fresh database, set `SOURCE_MODE=offline` and `DB_PATH` to a new local SQLite path before `npm.cmd start`:
 
-1. Select **Solutions engineer** and register a distinct Planned POV on the Dispatch Helpdesk opportunity. Moveworks is assigned automatically. This record is separate from the seeded **Lantern Dispatch evaluation**.
-2. Select **SE manager**, open **Lantern Dispatch evaluation**, and assign Riley Finch.
+1. Select **Solutions engineer** and register a distinct Planned POV on the Dispatch Helpdesk opportunity. Moveworks is assigned automatically. This record is separate from the seeded **Lantern Moveworks evaluation**.
+2. Select **SE manager**, open **Lantern Moveworks evaluation**, and assign Riley Finch.
 3. Select **Administrator** and **Sync Eval Instances**. The first sync links one request containing ServiceNow and Moveworks instances to Lantern. Repeating sync retains the same IDs and adds nothing. Labs uses its separate **Sync Labs** action; the fresh Offline feed has no grants. Staged retirement/replacement arrivals are test-injection scenarios, not public controls.
 4. Return to **Solutions engineer**, open the same Lantern POV, record effort and close it. In **Reporting**, drill into the current inventory or closure metrics. On restart, select a view again to see the saved state.
 5. On a disposable database only, the administrator can confirm a local reset from **Settings**. It restores the fixed Offline baseline without contacting PurpleSuite.
