@@ -173,7 +173,7 @@ test("record conflicts preserve known facts, and incomplete acceptance preserves
       },
     },
   );
-  await source.sync(admin);
+  await source.sync(admin, "eval_instances", "sync");
   const evalStatus = () => {
     const result = source
       .status(admin)
@@ -192,12 +192,12 @@ test("record conflicts preserve known facts, and incomplete acceptance preserves
   assert.equal(evalStatus().attempt?.status, "failed");
   assert.equal(evalStatus().lastSuccessfulSyncAt, before);
   assert.equal(evalStatus().stale, true);
-  assert.equal(source.status(admin).revision, 1);
+  assert.equal(source.status(admin).revision, 0);
   incomplete = false;
   batch = {
     records: [{ ...fixtureMember, platform: "moveworks", status: "retired" }],
   };
-  await source.sync(admin);
+  await source.sync(admin, "eval_instances", "sync");
   assert.equal(evalStatus().attempt?.conflicting, 1);
   assert.equal(
     source.povSources(manager, FIXTURE_KEYS.plannedPov).environments[0]
@@ -222,7 +222,7 @@ test("record conflicts preserve known facts, and incomplete acceptance preserves
     records: [{ ...originalRequest, status: "changed" }, badDate],
     nextCheckpoint: "failed-write",
   };
-  await source.sync(admin);
+  await source.sync(admin, "eval_instances", "sync");
   assert.equal(evalStatus().attempt?.status, "failed");
   assert.equal(evalStatus().lastSuccessfulSyncAt, last);
   assert.equal(
@@ -361,7 +361,9 @@ test("scoped Sources HTTP enforces roles and confirmation, preserves unlink on r
   const edit = `${pov}/sources/eval_instances/${FIXTURE_KEYS.requests.planned}`;
   await call("/integrations", 401);
   await call("/session", 200, { personaId: "fixture-admin" });
-  await call(sync, 200, { action: "advance" });
+  await call(sync, 400, { action: "advance" });
+  await call(sync, 400, { action: "replay" });
+  await call(sync, 200, { action: "sync" });
   await call("/settings/reset", 400, { confirmation: "reset" });
   await call("/session", 200, { personaId: "fixture-executive" });
   await call("/integrations", 403);
@@ -380,13 +382,13 @@ test("scoped Sources HTTP enforces roles and confirmation, preserves unlink on r
   });
   assert.equal((await call(`${pov}/sources`, 200)).environments.length, 0);
   await call("/session", 200, { personaId: "fixture-admin" });
-  await call(sync, 200, { action: "replay" });
+  await call(sync, 200, { action: "sync" });
   assert.equal((await call(`${pov}/sources`, 200)).environments.length, 0);
   const reset = await call("/settings/reset", 200, {
     confirmation: workspaceResetConfirmation,
   });
   assert.equal(reset.revision, 0);
-  assert.equal((await call(sync, 200, {})).instanceCount, 1);
+  assert.equal((await call(sync, 200, {})).instanceCount, 2);
 });
 
 test("mocked Hybrid uses accepted CRM facts, keeps null/omission distinct and resets without pulls", async (t) => {

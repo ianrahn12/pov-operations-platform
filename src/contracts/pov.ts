@@ -38,7 +38,14 @@ export type OrgDimensions = {
 };
 export type OrgScope = OrgDimensions & { id: Id };
 export type Team = { id: Id; name: string; orgScopeId: Id | null };
-export type Person = { id: Id; name: string; role: Role; teamId: Id | null };
+export type Practice = "AI Foundry" | "Core SE";
+export type Person = {
+  id: Id;
+  name: string;
+  role: Role;
+  teamId: Id | null;
+  practice?: Practice | null;
+};
 export type TeamManager = { teamId: Id; managerId: Id };
 
 export type Account = OrgDimensions & {
@@ -117,6 +124,12 @@ export type SuccessCriterion = {
   result: string | null;
   evidence: string | null;
   position: number;
+  source?: {
+    planId: string;
+    revision: string | null;
+    criterionId: string | null;
+    position: number;
+  } | null;
 };
 
 export type PovContributor = {

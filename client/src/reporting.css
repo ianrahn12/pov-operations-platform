@@ -2,24 +2,74 @@
   display: block;
   max-width: none;
 }
+.report-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 0.5rem 1rem;
+  margin-top: 1rem;
+}
+.report-filter-disclosure {
+  flex: 1;
+  min-width: 0;
+}
+.workspace .report-filter-disclosure > summary {
+  color: #485a70;
+  font-weight: 650;
+  margin-top: 0;
+}
+.report-filter-disclosure[open] {
+  flex-basis: 100%;
+}
+.report-filter-grid {
+  align-items: start;
+}
 .report-filter-grid,
 .report-metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   gap: 0.75rem;
 }
-.workspace .reporting .report-products {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 1rem;
+.workspace .reporting .report-choice {
+  display: block;
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
   max-width: none;
+  margin: 0;
+  padding: 0.25rem 0.6rem;
   border: 1px solid #d8e2eb;
   border-radius: 0.4rem;
 }
-.workspace .reporting .report-products label {
-  display: flex;
-  align-items: center;
+.report-choice legend {
+  font-weight: 650;
+}
+.workspace .reporting .report-choice summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
   font-weight: normal;
+  margin-top: 0;
+}
+.report-options {
+  display: grid;
+  gap: 0.35rem;
+  max-height: 14rem;
+  overflow-y: auto;
+  padding-block: 0.5rem;
+}
+.workspace .reporting .report-options label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  overflow-wrap: anywhere;
+  font-weight: normal;
+}
+.report-options input {
+  flex: none;
+}
+.report-filter-grid :is(input[type="date"], select) {
+  width: 100%;
+  min-width: 0;
 }
 .report-note {
   color: #485a70;
@@ -77,7 +127,7 @@
 .report-rows p {
   margin: 0.15rem 0;
 }
-.report-breakdown summary {
+.workspace .reporting .report-breakdown summary {
   cursor: pointer;
   font-weight: 700;
 }

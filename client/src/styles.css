@@ -245,6 +245,10 @@ a:focus-visible {
   gap: 0.75rem;
 }
 
+.registry-controls input {
+  min-width: 0;
+}
+
 .registry-health {
   display: inline-block;
   border-radius: 0.35rem;
@@ -292,4 +296,9 @@ a:focus-visible {
   cursor: pointer;
   font-weight: 700;
   margin-top: 0.75rem;
+}
+
+.workspace summary:focus-visible {
+  outline: 2px solid #165e57;
+  outline-offset: 4px;
 }

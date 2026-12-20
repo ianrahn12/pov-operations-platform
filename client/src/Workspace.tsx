@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import type { ClosureOutcome } from "../../src/contracts/pov.ts";
 import type {
+  OperationsWorkspace,
   PovDetail,
   RegistryIndex,
   RegistrySettings,
@@ -25,6 +26,7 @@ import {
   OperationsPage,
   povLink,
   RiskRuleSettings,
+  WorkspaceActivity,
 } from "./RegistryViews.tsx";
 
 const outcomes: Record<ClosureOutcome, string> = {
@@ -59,68 +61,78 @@ function Registration({ index }: { index: RegistryIndex }) {
   const existing = index.rows.filter((row) => row.id === opportunityId);
   return (
     <section aria-labelledby="register-heading">
-      <h2 id="register-heading">Register a Planned POV</h2>
-      <form onSubmit={submit}>
-        <label>
-          Opportunity{" "}
-          <select
-            name="opportunityId"
-            value={opportunityId}
-            onChange={(event) => setOpportunityId(event.target.value)}
-          >
-            {index.registrationOpportunities.map((opp) => (
-              <option key={opp.id} value={opp.id}>
-                {opp.accountName} / {opp.opportunityName}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p>
-          {existing.length
-            ? "POVs you can see on this opportunity:"
-            : "No POVs in your current scope on this opportunity."}
-        </p>
-        {existing.length > 0 && (
-          <ul>
-            {existing.map((row) => (
-              <li key={row.povId}>
-                <a href={povLink(row.povId)}>{row.name}</a>
-              </li>
-            ))}
-          </ul>
-        )}
-        <label>
-          POV name <input name="name" required maxLength={120} />
-        </label>
-        <label>
-          Evaluation type{" "}
-          <select name="type">
-            <option value="traditional">Traditional</option>
-            <option value="labs">Lab-based</option>
-          </select>
-        </label>
-        <p className="muted">Required product: Moveworks</p>
-        <button type="submit" disabled={action.busy}>
-          Register POV
-        </button>
-        {action.notice}
-      </form>
+      <details className="workspace-disclosure">
+        <summary id="register-heading">Register a POV</summary>
+        <form onSubmit={submit}>
+          <label>
+            Opportunity{" "}
+            <select
+              name="opportunityId"
+              value={opportunityId}
+              onChange={(event) => setOpportunityId(event.target.value)}
+            >
+              {index.registrationOpportunities.map((opp) => (
+                <option key={opp.id} value={opp.id}>
+                  {opp.accountName} / {opp.opportunityName}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p>
+            {existing.length
+              ? "POVs you can see on this opportunity:"
+              : "No POVs in your current scope on this opportunity."}
+          </p>
+          {existing.length > 0 && (
+            <ul>
+              {existing.map((row) => (
+                <li key={row.povId}>
+                  <a href={povLink(row.povId)}>{row.name}</a>
+                </li>
+              ))}
+            </ul>
+          )}
+          <label>
+            POV name <input name="name" required maxLength={120} />
+          </label>
+          <label>
+            Evaluation type{" "}
+            <select name="type">
+              <option value="traditional">Traditional</option>
+              <option value="labs">Lab-based</option>
+            </select>
+          </label>
+          <p className="muted">Required product: Moveworks</p>
+          <button type="submit" disabled={action.busy}>
+            Register POV
+          </button>
+        </form>
+      </details>
+      {action.notice}
     </section>
   );
 }
 
-function RegistryPage() {
+function MyWorkspacePage() {
   const [state] = useApi<RegistryIndex>("/povs");
+  const [workspace] = useApi<OperationsWorkspace>("/workspaces/my");
   return (
     <>
-      <h1>POV Registry</h1>
+      <h1>My workspace</h1>
       <Loaded state={state}>
         {(index) => (
           <>
-            <section aria-label="POVs in your scope">
-              <h2>POVs in your scope</h2>
-              <FilteredRegistry rows={index.rows} />
-            </section>
+            <Loaded state={workspace}>
+              {(data) => (
+                <>
+                  <section aria-label="POVs in your scope">
+                    <h2>POVs in your scope</h2>
+                    <FilteredRegistry rows={index.rows} relationships={data} />
+                  </section>
+                  <WorkspaceActivity data={data} kind="my" />
+                </>
+              )}
+            </Loaded>
             {index.registrationOpportunities.length > 0 && (
               <Registration index={index} />
             )}
@@ -246,11 +258,11 @@ function DetailPage({ id }: { id: string }) {
             <h2 id="overview-heading">POV details</h2>
             <dl>
               <div>
-                <dt>Prime SE</dt>
+                <dt>Primary SE</dt>
                 <dd>{detail.row.primeSeName ?? "Unassigned"}</dd>
               </div>
               <div>
-                <dt>Team</dt>
+                <dt>Responsible team</dt>
                 <dd>{detail.row.teamName ?? "Unassigned"}</dd>
               </div>
               <div>
@@ -296,6 +308,7 @@ function DetailPage({ id }: { id: string }) {
             </dl>
           </section>
           <Execution detail={detail} update={update} />
+          <Staffing detail={detail} update={update} />
           <Effort detail={detail} update={update} />
           {detail.closure && (
             <section aria-labelledby="closure-heading">
@@ -307,7 +320,7 @@ function DetailPage({ id }: { id: string }) {
               <p>{detail.closure.snapshot.rationale}</p>
               <dl>
                 <div>
-                  <dt>Accountable SE at closure</dt>
+                  <dt>Primary SE at closure</dt>
                   <dd>{detail.closure.accountableSeName ?? "Unassigned"}</dd>
                 </div>
                 <div>
@@ -338,7 +351,6 @@ function DetailPage({ id }: { id: string }) {
               }
             />
           )}
-          <Staffing detail={detail} update={update} />
           <ClosePov detail={detail} update={update} />
           <Activity detail={detail} />
         </>
@@ -456,16 +468,16 @@ export function WorkspaceApp() {
     }
     if (route.startsWith("/povs/"))
       return <DetailPage id={decodeURIComponent(path.slice(6))} />;
-    if (route === "/my-workspace") return <OperationsPage kind="my" />;
+    if (route === "/my-workspace") return <MyWorkspacePage />;
     if (route === "/team-workspace")
       return session.value?.capabilities.teamWorkspace ? (
-        <OperationsPage kind="team" />
+        <OperationsPage />
       ) : (
         <p role="alert">Team workspace is not available in this view.</p>
       );
     if (route === "/notifications") return <NotificationsPage />;
     if (route === "/reporting") return <ReportingView />;
-    return <RegistryPage />;
+    return <MyWorkspacePage />;
   }
   return (
     <main className="workspace">
@@ -483,7 +495,7 @@ export function WorkspaceApp() {
                     method: "POST",
                     body: { personaId: selection || persona?.id },
                   });
-                  window.location.assign("/povs");
+                  window.location.assign("/my-workspace");
                   return undefined;
                 });
               }}
@@ -522,16 +534,14 @@ export function WorkspaceApp() {
         {persona && (
           <>
             <a
-              href="/povs"
-              aria-current={route === "/povs" ? "page" : undefined}
-            >
-              POV Registry
-            </a>
-            <a
               href="/my-workspace"
-              aria-current={route === "/my-workspace" ? "page" : undefined}
+              aria-current={
+                route === "/my-workspace" || route === "/povs" || route === ""
+                  ? "page"
+                  : undefined
+              }
             >
-              My Workspace
+              My workspace
             </a>
             <a
               href="/reporting"
@@ -552,7 +562,7 @@ export function WorkspaceApp() {
             href="/team-workspace"
             aria-current={route === "/team-workspace" ? "page" : undefined}
           >
-            Team Workspace
+            Team workspace
           </a>
         )}
         {session.value?.capabilities.administration && (

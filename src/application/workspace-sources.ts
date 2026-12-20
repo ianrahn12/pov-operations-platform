@@ -26,6 +26,7 @@ import {
   seedSourcePersonas,
 } from "../db/fixture-seed.ts";
 import { registryStore } from "../db/registry-store.ts";
+import { povDisplayNameSql } from "../db/display-labels.ts";
 import {
   classifyReconciliation,
   readPovSourceRequirements,
@@ -49,8 +50,19 @@ import {
   PurpleReadError,
 } from "../sources/purple/index.ts";
 import { stagedSyntheticSources } from "../sources/staged-synthetic.ts";
+import { cohortSyntheticSources } from "../sources/cohort-synthetic.ts";
+import {
+  planBackedScenario,
+  planBackedMetadataKey,
+  populatePlanBackedWorkspace,
+} from "./plan-backed-population.ts";
 import { requireAdministrator, WorkspaceError } from "./registry.ts";
 import { sourceReconciliation } from "./source-reconciliation.ts";
+import {
+  createPlanWorkspaces,
+  type PlanSelectionInput,
+  type PlanApplyInput,
+} from "./plan-workspaces.ts";
 
 export const sourceSystems = Object.keys(sourceNames) as SourceSystem[];
 
@@ -108,6 +120,7 @@ export function createWorkspaceSources(
     throw new Error("hybrid_sources_not_configured");
   const now = options.now ?? (() => new Date().toISOString());
   const store = sourceStore(database);
+  const planWorkspace = createPlanWorkspaces(database, now);
   const registry = registryStore(database);
   const purple =
     mode === "hybrid" && config.purpleSuite
@@ -134,6 +147,9 @@ export function createWorkspaceSources(
       store.attempt("purple_crm")?.status !== "succeeded";
     return {
       ...registry.integration(),
+      environmentScenario: planBackedScenario(database)
+        ? "plan_backed"
+        : "staged",
       mode,
       grantCount: Number(
         database.prepare("SELECT COUNT(*) AS n FROM labs_grants").get()?.n,
@@ -172,6 +188,25 @@ export function createWorkspaceSources(
   }
 
   function synthetic(revision: number, anchor: string) {
+    const scenario = planBackedScenario(database);
+    if (scenario) {
+      const targets = database
+        .prepare(
+          "SELECT id, opportunity_id AS opportunityId, type FROM povs WHERE id LIKE 'plan-backed-v1:%' ORDER BY id",
+        )
+        .all() as {
+        id: string;
+        opportunityId: string;
+        type: "traditional" | "labs";
+      }[];
+      if (targets.length !== 24)
+        throw new Error("plan_backed_cohort_incomplete");
+      return cohortSyntheticSources(
+        store.all("purple_crm"),
+        targets,
+        scenario.generatedAt.slice(0, 10),
+      );
+    }
     return stagedSyntheticSources(store.all("purple_crm"), revision, anchor);
   }
 
@@ -235,6 +270,36 @@ export function createWorkspaceSources(
     return batch;
   }
 
+  function stableEvalFeed(records: readonly SourceRecord[]) {
+    const retired = new Map(
+      store
+        .all("eval_instances")
+        .flatMap((record) =>
+          record.kind === "eval_instance" && record.status === "retired"
+            ? [[record.key.externalId, record] as const]
+            : [],
+        ),
+    );
+    // Missing replacements remain stored. A baseline may update relationships
+    // and other current facts, but cannot resurrect an accepted retired member.
+    return records.map((record) => {
+      const prior = retired.get(record.key.externalId);
+      return record.kind === "eval_instance" && prior
+        ? {
+            ...record,
+            status: prior.status,
+            retiredOn: prior.retiredOn,
+            ...(record.status !== "retired"
+              ? {
+                  revision: prior.revision,
+                  provisionedOn: prior.provisionedOn,
+                }
+              : {}),
+          }
+        : record;
+    });
+  }
+
   async function sync(
     actor: Actor,
     source: SourceSystem = "eval_instances",
@@ -248,9 +313,8 @@ export function createWorkspaceSources(
           ? revision
           : action === "advance"
             ? Math.min(revision + 1, FIXTURE_STAGES.length - 1)
-            : action === "sync"
-              ? Math.max(revision, 1)
-              : revision;
+            : revision;
+      const stableEval = source === "eval_instances" && action === "sync";
       const startedAt = now();
       const failed = (status: "failed" | "blocked", error: string) => {
         const result: SourceRun = {
@@ -311,7 +375,11 @@ export function createWorkspaceSources(
       try {
         const batch = validated(
           source,
-          await pull(source, next, seedAnchor ?? FIXTURE_SEED_ANCHOR),
+          await pull(
+            source,
+            stableEval ? 2 : next,
+            seedAnchor ?? FIXTURE_SEED_ANCHOR,
+          ),
         );
         writeTransaction(database, () => {
           const finishedAt = now();
@@ -319,7 +387,7 @@ export function createWorkspaceSources(
             database,
             actor.id,
             finishedAt,
-          ).accept(batch.records);
+          ).accept(stableEval ? stableEvalFeed(batch.records) : batch.records);
           store.finish(
             source,
             mode,
@@ -400,7 +468,7 @@ export function createWorkspaceSources(
             : null;
       const candidates = database
         .prepare(`
-        SELECT id, name AS label FROM povs WHERE opportunity_id = ?
+        SELECT id, ${povDisplayNameSql()} AS label FROM povs p WHERE opportunity_id = ?
           AND (lifecycle <> 'closed' OR id = ?) AND (? IS NULL OR type = ?) AND (? IS NULL OR id = ?)
         ORDER BY name, id
       `)
@@ -441,6 +509,7 @@ export function createWorkspaceSources(
     if (!requirements) throw new WorkspaceError(404, "pov_not_found");
     return {
       canResolve,
+      ...planWorkspace.view(actor, povId),
       requirements,
       issues,
       status: classifyReconciliation(requirements.complete, issues),
@@ -453,6 +522,7 @@ export function createWorkspaceSources(
           ? [
               {
                 id: plan.key.externalId,
+                revision: plan.revision ?? null,
                 title: plan.title,
                 scope: plan.scope,
                 criteria: plan.criteria,
@@ -460,8 +530,20 @@ export function createWorkspaceSources(
             ]
           : [];
       }),
-      environments: registry.environments(povId),
-      grants,
+      environments: registry.environments(povId).map((group) => ({
+        ...group,
+        provenance:
+          store.read({
+            source: "eval_instances",
+            externalId: group.request.externalId,
+          })?.provenance ?? null,
+      })),
+      grants: grants.map((grant) => ({
+        ...grant,
+        provenance:
+          store.read({ source: "labs", externalId: grant.id })?.provenance ??
+          null,
+      })),
     };
   }
 
@@ -614,27 +696,32 @@ export function createWorkspaceSources(
       const baseline =
         mode === "offline" ? await readOfflineFixtureBaseline() : undefined;
       const state = workspaceState(database);
+      const cohort =
+        mode === "hybrid" ? planBackedScenario(database) : undefined;
       writeTransaction(database, () => {
         const mappings =
           mode === "hybrid" ? storedHybridMappings(database) : undefined;
         database
           .prepare("DELETE FROM app_metadata WHERE key=?")
           .run(populationMetadataKey);
+        database
+          .prepare("DELETE FROM app_metadata WHERE key=?")
+          .run(planBackedMetadataKey);
+        database.exec(
+          cohort
+            ? "DELETE FROM reconciliation_issues WHERE source_system IS NOT 'purple_pages'"
+            : "DELETE FROM reconciliation_issues",
+        );
         database.exec(`
           DELETE FROM app_metadata WHERE key = 'compact_demo_setup';
           DELETE FROM notifications;
           DELETE FROM risk_rules;
           DELETE FROM link_decisions;
-          DELETE FROM reconciliation_issues;
           UPDATE plan_links SET pov_id = NULL;
           DELETE FROM povs;
           DELETE FROM products WHERE id <> 'moveworks';
           DELETE FROM synthetic_org_mappings;
           UPDATE opportunities SET prime_se_id = NULL, team_id = NULL;
-          DELETE FROM team_managers;
-          DELETE FROM people WHERE NOT EXISTS (SELECT 1 FROM activity_events WHERE actor_id = people.id);
-          DELETE FROM teams WHERE NOT EXISTS (SELECT 1 FROM people WHERE team_id = teams.id);
-          DELETE FROM org_scopes WHERE NOT EXISTS (SELECT 1 FROM teams WHERE org_scope_id = org_scopes.id);
           DELETE FROM eval_instances;
           DELETE FROM eval_requests;
           DELETE FROM labs_grants;
@@ -645,6 +732,10 @@ export function createWorkspaceSources(
         `);
         if (baseline) {
           database.exec(`
+            DELETE FROM team_managers;
+            DELETE FROM people WHERE NOT EXISTS (SELECT 1 FROM activity_events WHERE actor_id = people.id);
+            DELETE FROM teams WHERE NOT EXISTS (SELECT 1 FROM people WHERE team_id = teams.id);
+            DELETE FROM org_scopes WHERE NOT EXISTS (SELECT 1 FROM teams WHERE org_scope_id = org_scopes.id);
             DELETE FROM source_sync_state;
             DELETE FROM sync_runs;
             DELETE FROM source_records;
@@ -653,9 +744,14 @@ export function createWorkspaceSources(
           `);
           seedOfflineFixtureBaseline(database, baseline);
         } else {
-          seedSourcePersonas(database);
           if (mappings) applyHybridMappingsInTransaction(database, mappings);
-          if (store.lastSuccess("purple_crm")) {
+          if (cohort && mappings) {
+            populatePlanBackedWorkspace(database, actor, mappings, {
+              sourceMode: "hybrid",
+              consent: true,
+              now: cohort.generatedAt,
+            });
+          } else if (store.lastSuccess("purple_crm")) {
             const rebuilt = synthetic(
               1,
               state.seedAnchor ?? FIXTURE_SEED_ANCHOR,
@@ -676,5 +772,34 @@ export function createWorkspaceSources(
     });
   }
 
-  return { status, sync, povSources, resolveIssue, resolution, reset };
+  function linkPlan(
+    actor: Actor,
+    povId: string,
+    externalId: string,
+    input: PlanSelectionInput,
+  ) {
+    if (sourceBusy.has(database))
+      throw new WorkspaceError(409, "source_operation_in_progress");
+    return planWorkspace.link(actor, povId, externalId, input);
+  }
+  function applyPlan(
+    actor: Actor,
+    povId: string,
+    externalId: string,
+    input: PlanApplyInput,
+  ) {
+    if (sourceBusy.has(database))
+      throw new WorkspaceError(409, "source_operation_in_progress");
+    return planWorkspace.apply(actor, povId, externalId, input);
+  }
+  return {
+    status,
+    sync,
+    povSources,
+    resolveIssue,
+    resolution,
+    reset,
+    linkPlan,
+    applyPlan,
+  };
 }

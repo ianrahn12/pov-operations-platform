@@ -42,6 +42,17 @@ export async function api<T>(
       incompatible_source_target: "The selected POV is not an eligible match.",
       source_link_unavailable: "This record cannot be linked or unlinked.",
       source_resolution_reason_required: "Enter a reason for the decision.",
+      plan_revision_changed:
+        "The source plan changed. Reload before selecting it again.",
+      workspace_revision_changed:
+        "Local scope or criteria changed. Reload before applying a plan.",
+      manual_plan_content_conflict:
+        "Local scope or criteria contain edits. They were preserved; review them before applying another plan.",
+      incompatible_plan_target:
+        "This plan is not an eligible, nonconflicting match for this POV.",
+      plan_not_linked: "Link the selected plan before applying it.",
+      plan_content_not_editable:
+        "The source plan exceeds the editable workspace limits. Its source content was preserved.",
     };
     throw new ApiError(
       response.status,

@@ -188,8 +188,8 @@ test("the seeded Lantern retains its ID through staffing, Eval Instance replay, 
   assert.deepEqual(
     directory.personas.map(({ id, label }) => ({ id, label })),
     [
-      { id: "fixture-se", label: "Solutions engineer — Dispatch" },
-      { id: "fixture-manager", label: "SE manager — Dispatch" },
+      { id: "fixture-se", label: "Solutions engineer" },
+      { id: "fixture-manager", label: "SE manager" },
       { id: "fixture-executive", label: "Executive" },
       { id: "fixture-admin", label: "Administrator" },
     ],
@@ -286,7 +286,7 @@ test("the seeded Lantern retains its ID through staffing, Eval Instance replay, 
     requestCount,
     instanceCount,
   ];
-  assert.deepEqual(countEval(first), ["2026-06-15", 1, 1, 1]);
+  assert.deepEqual(countEval(first), ["2026-06-15", 0, 1, 2]);
   const replay = await request<IntegrationSourcesView>(
     "/integrations/eval-instances/sync",
     200,
@@ -315,7 +315,10 @@ test("the seeded Lantern retains its ID through staffing, Eval Instance replay, 
       externalId,
       platform,
     ]),
-    [["fixture-instance-lantern-sn", "servicenow"]],
+    [
+      ["fixture-instance-lantern-sn", "servicenow"],
+      ["fixture-instance-lantern-mw", "moveworks"],
+    ],
   );
   assert.deepEqual(
     (await request<PovDetail>(`/povs/${separate.povId}`, 200)).environments,
@@ -370,6 +373,7 @@ test("the seeded Lantern retains its ID through staffing, Eval Instance replay, 
     [
       "environment_linked",
       "eval_instance_accepted",
+      "eval_instance_accepted",
       "pov_closed",
       "staffing_changed",
     ],
@@ -380,7 +384,7 @@ test("the seeded Lantern retains its ID through staffing, Eval Instance replay, 
       .prepare("SELECT new_count FROM sync_runs ORDER BY rowid")
       .all()
       .map(({ new_count }) => new_count),
-    [2, 0],
+    [3, 0],
   );
 
   app
@@ -690,7 +694,7 @@ test("cancellation before assignment is team-only and reassignment freezes closu
   await request(`/povs/${past}/closure`, 403, "POST", cancelled);
   assert.equal(
     (await request<PovDetail>(`/povs/${past}`, 200)).row.teamName,
-    "Dispatch SE",
+    "Moveworks",
   );
   await request(`/povs/${past}/staffing`, 403, "PUT", {
     primeSeId: "fixture-se-observatory",
@@ -734,6 +738,22 @@ test("cancellation before assignment is team-only and reassignment freezes closu
   );
 });
 
+test("a manually resolved unassigned alert stays resolved after re-evaluation, keeping its stored reason", async (t) => {
+  const app = await start(t);
+  const { request, select } = app;
+  await select("fixture-manager");
+  const [alert] = await request<RegistryNotification[]>("/notifications", 200);
+  assert.equal(alert?.reason, "Assign an accountable prime SE.");
+  await request(`/notifications/${alert.id}`, 200, "PUT", {
+    action: "resolve",
+  });
+  for (let i = 0; i < 2; i++) {
+    const after = await request<RegistryNotification[]>("/notifications", 200);
+    assert.equal(after.length, 1);
+    assert.equal(after[0]?.id, alert.id);
+    assert.ok(after[0]?.resolvedAt);
+  }
+});
 test("execution stays separate from provisioning and notification occurrences follow rule state", async (t) => {
   const app = await start(t);
   const { request, select } = app;

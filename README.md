@@ -2,6 +2,14 @@
 
 The loopback workspace combines a scoped POV registry, staffing, effort, notifications, staged source reconciliation, and reporting. Express serves the React/TypeScript client, same-origin JSON API, and SQLite health check. Offline fixture mode requires no external providers.
 
+## Workspace controls
+
+**My workspace** (`/my-workspace`) lists all POVs in the selected view's authorized scope. Narrow it to **Primary SE** or **Contributor**, combine search/lifecycle/type/health filters, and review personal effort and notifications on the same page. `/povs` remains a compatible entry point with the same query filters; POV detail and API URLs are unchanged. Managers and executives retain **Team workspace**.
+
+The bottom **Register a POV** form starts collapsed and uses eligible existing opportunities. Detail pages group the existing execution, people, effort, source and closure controls without expanding permissions. People choices and additional contributors show their own team metadata, separately from the POV's responsible team. Null practice is omitted; practice identical to the person's team is not repeated. CRM commercial facts remain read-only.
+
+**Reporting** keeps its filters in a compact top disclosure, closed when unused and open for applied selections. Each dimension supports multiple selections, including selections temporarily unavailable in the scoped options. Closing the controls does not clear them; Apply filters keeps every selected value in the URL.
+
 - [Business requirements](<POV_Operations_Business_Requirements (1).md>)
 - [Technical plan and approved decisions](docs/technical-plan.md)
 - [PurpleSuite integration handoff](docs/purplesuite-integration-handoff.md)
@@ -28,10 +36,10 @@ On other platforms use `npm` in place of `npm.cmd`. Vite builds the client into 
 
 Open `http://127.0.0.1:3000`. To rehearse on a fresh database, set `SOURCE_MODE=offline` and `DB_PATH` to a new local SQLite path before `npm.cmd start`:
 
-1. Select **SE · Riley Finch** and register a distinct Planned POV on the Dispatch Helpdesk opportunity. Moveworks is assigned automatically. This record is separate from the seeded **Lantern Dispatch evaluation**.
-2. Select **SE Manager · Morgan Reed**, open **Lantern Dispatch evaluation**, and assign Riley Finch.
-3. Select **Administrator · Casey Brook** and **Advance Eval Instances stage**. Replay stage 1 to confirm it retains one request and one instance. Advance to stages 2 and 3 to see the paired member and replacement; all three instance IDs remain linked to Lantern. Sync Labs at stage 3 to see distinct access grants on a shared sandbox.
-4. Return to **SE · Riley Finch**, open the same Lantern POV, record effort and close it. In **Reporting**, drill into the current inventory or closure metrics. On restart, select a persona again to see the saved state.
+1. Select **Solutions engineer** and register a distinct Planned POV on the Dispatch Helpdesk opportunity. Moveworks is assigned automatically. This record is separate from the seeded **Lantern Moveworks evaluation**.
+2. Select **SE manager**, open **Lantern Moveworks evaluation**, and assign Riley Finch.
+3. Select **Administrator** and **Sync Eval Instances**. The first sync links one request containing ServiceNow and Moveworks instances to Lantern. Repeating sync retains the same IDs and adds nothing. Labs uses its separate **Sync Labs** action; the fresh Offline feed has no grants. Staged retirement/replacement arrivals are test-injection scenarios, not public controls.
+4. Return to **Solutions engineer**, open the same Lantern POV, record effort and close it. In **Reporting**, drill into the current inventory or closure metrics. On restart, select a view again to see the saved state.
 5. On a disposable database only, the administrator can confirm a local reset from **Settings**. It restores the fixed Offline baseline without contacting PurpleSuite.
 
 The Offline baseline is seeded once with anchor `2026-06-15`. The persona switcher is a simulation, not authentication. By default the app mounts the workspace only on a loopback listener and also checks the request hostname before granting workspace access. Explicit hosted demo mode adds shared sign-in before the persona switcher. **Service status** opens `/status`; `/healthz` returns `{"status":"ok"}` when the initialized database is readable, or `503` otherwise. Press Ctrl+C to stop the server.
@@ -72,6 +80,12 @@ This is a single-replica demonstration gate, not enterprise identity or per-user
 The deployment assumption is one Railway TLS-terminating proxy hop, with direct service ingress unavailable and the edge replacing `X-Forwarded-Proto` with exactly `https`. The guard checks the raw Host against `DEMO_ORIGIN`, rejects forwarded protocol lists and cross-site requests, and requires the exact Origin for mutations, sign-in, and sign-out. Do not deploy behind a different proxy chain without validating or changing this boundary. Actual Railway volume, HTTPS, redeploy persistence, and approved synthetic Hybrid provider checks remain deployment acceptance gates; local tests do not prove them.
 
 ## Develop locally
+
+### Plan-backed local cohort
+
+The [plan workspace contract](docs/plan-workspace-contract.md) describes explicit same-opportunity plan selection and safe local scope/criteria application. Practice labels belong to contributors, not responsible teams.
+
+For an approved disposable Hybrid database containing exactly 24 accepted plans across 23 opportunities and an empty registry, set an absolute local `DB_PATH`, `SOURCE_MODE=hybrid` and `HOSTED_DEMO=false`, then run `node scripts/plan-backed-setup.mjs --confirm-local <new-absolute-outcome.json>`. The command uses the reviewed staffing manifest and normal role-authorized registration, staffing, contributor, plan, effort, risk and closure use cases. It creates 24 CRM-named POVs, one genuinely planless, with a 12/12 primary-only/contributor split. It refuses existing POVs and hosted execution, does not sync or call providers, and never resets an existing workspace. The isolated cohort uses `config/plan-backed-staffing.json` (v2) and applies Moveworks/Core/AI Foundry directory changes only during this explicit setup. Normal Hybrid setup/reset retains `config/hybrid-staffing.json` (v1), existing directory rows and Devon's Observatory membership. All guards, directory changes, mappings and cohort writes share one transaction. The command reserves a new outcome file first and writes it before committing; an invalid output path leaves the registry unchanged.
 
 After `npm.cmd ci`, run `npm.cmd run dev` for the Express server and `npm.cmd run dev:client` in a second terminal for Vite. Open the local URL printed by Vite, normally `http://127.0.0.1:5173`. Vite proxies `/api` and `/healthz` to Express. If you change the backend port (including in `.env`), set `$env:PORT` to the same port in the Vite terminal before running `npm.cmd run dev:client`. Put client code in `client/` and shared JSON types in `src/contracts/`.
 

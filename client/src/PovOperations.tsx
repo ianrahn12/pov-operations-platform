@@ -4,6 +4,7 @@ import type {
   PovDetail,
 } from "../../src/contracts/registry.ts";
 import { EffortTable, lifecycle, povLink } from "./RegistryViews.tsx";
+import { personLabel } from "./people-labels.ts";
 import { api, useAction } from "./workspace-api.tsx";
 
 type Props = { detail: PovDetail; update: (detail: PovDetail) => void };
@@ -34,7 +35,7 @@ export function Staffing({ detail, update }: Props) {
   }
   return (
     <section aria-label="Staffing and collaboration">
-      <h2>Staffing and collaboration</h2>
+      <h2>People</h2>
       {staff && (
         <form
           onSubmit={(event) => {
@@ -74,16 +75,16 @@ export function Staffing({ detail, update }: Props) {
             </select>
           </label>
           <label>
-            Prime Moveworks SE
+            Primary SE
             <select
               name="primeSeId"
               value={prime}
               onChange={(event) => setPrime(event.target.value)}
             >
               <option value="">Unassigned</option>
-              {candidates.map(({ id, name }) => (
-                <option value={id} key={id}>
-                  {name}
+              {candidates.map((person) => (
+                <option value={person.id} key={person.id}>
+                  {personLabel(person)}
                 </option>
               ))}
             </select>
@@ -94,12 +95,12 @@ export function Staffing({ detail, update }: Props) {
           {assignment.notice}
         </form>
       )}
-      <h3>Contributors</h3>
+      <h3>Additional contributors</h3>
       {detail.contributors.length ? (
         <ul>
           {detail.contributors.map((member) => (
             <li key={member.seId}>
-              {member.name} (
+              {personLabel(member)} (
               {member.kind === "servicenow_se"
                 ? "ServiceNow SE"
                 : "Collaborator"}
@@ -123,7 +124,7 @@ export function Staffing({ detail, update }: Props) {
           ))}
         </ul>
       ) : (
-        <p>No named contributors.</p>
+        <p>No additional contributors.</p>
       )}
       {revoke.notice}
       {staff && staff.contributorCandidates.length > 0 && (
@@ -143,14 +144,14 @@ export function Staffing({ detail, update }: Props) {
           }}
         >
           <label>
-            Contributor
+            Additional contributor
             <select name="seId" required defaultValue="">
               <option value="" disabled>
                 Select an SE
               </option>
-              {staff.contributorCandidates.map(({ id, name }) => (
-                <option value={id} key={id}>
-                  {name}
+              {staff.contributorCandidates.map((person) => (
+                <option value={person.id} key={person.id}>
+                  {personLabel(person)}
                 </option>
               ))}
             </select>

@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { ReportingStore } from "../application/reporting.ts";
 import type { Geo } from "../contracts/pov.ts";
+import { povDisplayNameSql, teamDisplayNameSql } from "./display-labels.ts";
 import type {
   ReportingClosure,
   ReportingEffort,
@@ -10,7 +11,7 @@ import type {
 
 export function reportingStore(database: DatabaseSync): ReportingStore {
   const povs = database.prepare(`
-    SELECT p.id, p.opportunity_id AS opportunityId, p.name, p.type, p.lifecycle,
+    SELECT p.id, p.opportunity_id AS opportunityId, ${povDisplayNameSql()} AS name, p.type, p.lifecycle,
            p.prime_se_id AS primeSeId, p.team_id AS teamId, p.ever_assigned AS everAssigned,
            (SELECT COUNT(*) FROM environment_links l
             JOIN eval_instances i ON i.request_id = l.external_id
@@ -50,7 +51,9 @@ export function reportingStore(database: DatabaseSync): ReportingStore {
     "SELECT team_id AS id, manager_id AS member FROM team_managers ORDER BY team_id, manager_id",
   );
   const people = database.prepare("SELECT id, name FROM people");
-  const teams = database.prepare("SELECT id, name FROM teams");
+  const teams = database.prepare(
+    `SELECT t.id, ${teamDisplayNameSql} AS name FROM teams t`,
+  );
   const products = database.prepare("SELECT id, name FROM products");
 
   function names(statement: typeof people) {

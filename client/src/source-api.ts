@@ -17,9 +17,23 @@ export type SourceDecision = {
 };
 
 export const sourceApi = {
+  plan: (
+    povId: string,
+    externalId: string,
+    action: "link" | "apply",
+    input: {
+      expectedRevision: string | null;
+      reason: string;
+      expectedWorkspaceRevision?: string;
+    },
+  ) =>
+    post<{ status: string }>(
+      `${povPath(povId)}/plans/${encodeURIComponent(externalId)}/${action}`,
+      input,
+    ),
   status: (signal: AbortSignal) =>
     api<IntegrationSourcesView>("/integrations", signal),
-  sync: (source: SourceSystem, action: "sync" | "advance" | "replay") =>
+  sync: (source: SourceSystem, action: "sync") =>
     post<IntegrationSourcesView>(
       `/integrations/${source.replaceAll("_", "-")}/sync`,
       { action },

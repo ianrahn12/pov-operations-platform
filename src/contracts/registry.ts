@@ -24,6 +24,13 @@ export type RegistryOpportunity = {
   accountName: string;
   opportunityName: string;
 };
+export type StaffingCandidate = Pick<Person, "id" | "name"> & {
+  practice: Person["practice"];
+};
+export type ContributorCandidate = StaffingCandidate & {
+  teamId: string | null;
+  teamName: string | null;
+};
 
 export type RegistryRow = RegistryOpportunity & {
   povId: string;
@@ -111,7 +118,12 @@ export type PovDetail = {
     closedOn: string | null;
     ae: string | null;
   } | null;
-  contributors: (PovContributor & { name: string })[];
+  contributors: (PovContributor & {
+    name: string;
+    practice: Person["practice"];
+    teamId: string | null;
+    teamName: string | null;
+  })[];
   canRevokeContributors: boolean;
   activity: (ActivityEvent & { actorName: string | null })[];
   effort: RegistryEffort[];
@@ -135,13 +147,13 @@ export type PovDetail = {
   staffing: {
     currentPrimeSeId: string | null;
     currentTeamId: string | null;
-    candidates: Pick<Person, "id" | "name">[];
+    candidates: StaffingCandidate[];
     teams: {
       id: string;
       name: string;
-      candidates: Pick<Person, "id" | "name">[];
+      candidates: StaffingCandidate[];
     }[];
-    contributorCandidates: Pick<Person, "id" | "name">[];
+    contributorCandidates: ContributorCandidate[];
   } | null;
   closureOutcomes: ClosureOutcome[];
 };

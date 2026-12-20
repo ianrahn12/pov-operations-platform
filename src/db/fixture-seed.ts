@@ -11,14 +11,14 @@ const personas = [
   {
     id: "fixture-se",
     label: "Riley Finch",
-    viewLabel: "Solutions engineer — Dispatch",
+    viewLabel: "Solutions engineer",
     role: "se",
     team: "fixture-team-dispatch",
   },
   {
     id: "fixture-manager",
     label: "Morgan Reed",
-    viewLabel: "SE manager — Dispatch",
+    viewLabel: "SE manager",
     role: "manager",
     team: "fixture-team-dispatch",
   },
@@ -118,6 +118,33 @@ export function seedSourcePersonas(database: DatabaseSync) {
     "se",
     "fixture-team-observatory",
   );
+  const addPractice = database.prepare(
+    "INSERT INTO people(id, name, role, team_id, practice) VALUES (?, ?, 'se', ?, ?)",
+  );
+  addPractice.run(
+    "practice-foundry-ams",
+    "Quinn Vale",
+    "fixture-team-dispatch",
+    "AI Foundry",
+  );
+  addPractice.run(
+    "practice-foundry-international",
+    "Rowan Lake",
+    "fixture-team-observatory",
+    "AI Foundry",
+  );
+  addPractice.run(
+    "practice-core-ams",
+    "Sage Linden",
+    "fixture-team-dispatch",
+    "Core SE",
+  );
+  addPractice.run(
+    "practice-core-international",
+    "Ellis Cove",
+    "fixture-team-observatory",
+    "Core SE",
+  );
   database
     .prepare("INSERT INTO team_managers(team_id, manager_id) VALUES (?, ?)")
     .run("fixture-team-dispatch", "fixture-manager");
@@ -188,7 +215,7 @@ export function seedOfflineFixtureBaseline(
   database
     .prepare(`
       INSERT INTO povs(id, opportunity_id, name, type, team_id, planned_start_on, scope, created_at, updated_at)
-      VALUES (?, ?, 'Lantern Dispatch evaluation', 'traditional', 'fixture-team-dispatch', ?, ?, ?, ?)
+      VALUES (?, ?, 'Lantern Moveworks evaluation', 'traditional', 'fixture-team-dispatch', ?, ?, ?, ?)
     `)
     .run(
       FIXTURE_KEYS.plannedPov,

@@ -48,6 +48,7 @@ export type IntegrationSourcesView = {
   mode: "offline" | "hybrid";
   seedAnchor: string;
   revision: number;
+  environmentScenario: "plan_backed" | "staged";
   requestCount: number;
   instanceCount: number;
   grantCount: number;
@@ -62,6 +63,20 @@ export type IntegrationSourcesView = {
 };
 
 export type PovSourcesView = {
+  availablePlans: ({
+    id: string;
+    revision: string | null;
+    linked: boolean;
+  } & Pick<PurplePlan, "title" | "scope" | "criteria">)[];
+  canApplyPlan: boolean;
+  canLinkPlan: boolean;
+  workspaceRevision: string;
+  scopeProvenance: {
+    planId: string;
+    revision: string | null;
+    appliedAt: string;
+    actorId: string;
+  } | null;
   canResolve: boolean;
   requirements: {
     missing: (keyof typeof requiredSourceLabels)[];
@@ -69,12 +84,17 @@ export type PovSourcesView = {
   };
   issues: SourceIssue[];
   status: "conflict" | "unmatched" | "complete" | "incomplete";
-  plans: ({ id: string } & Pick<PurplePlan, "title" | "scope" | "criteria">)[];
+  plans: ({ id: string; revision: string | null } & Pick<
+    PurplePlan,
+    "title" | "scope" | "criteria"
+  >)[];
   environments: {
+    provenance: SourceModeLabel | null;
     request: EvalRequestRecord;
     instances: EvalInstanceRecord[];
   }[];
   grants: {
+    provenance: SourceModeLabel | null;
     id: string;
     sandboxReference: string | null;
     status: string;

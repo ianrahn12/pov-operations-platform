@@ -432,7 +432,13 @@ export function createRegistry(
               contributorCandidates: store
                 .people()
                 .filter(({ id }) => id !== pov.primeSeId)
-                .map(({ id, name }) => ({ id, name })),
+                .map(({ id, name, practice, teamId, teamName }) => ({
+                  id,
+                  name,
+                  practice,
+                  teamId,
+                  teamName,
+                })),
             }
           : null,
         closureOutcomes: outcomes.filter((outcome) =>

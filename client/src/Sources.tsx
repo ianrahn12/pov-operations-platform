@@ -12,12 +12,6 @@ import { type SourceDecision, sourceApi } from "./source-api.ts";
 import { useAction } from "./workspace-api.tsx";
 import "./sources.css";
 
-const stages = [
-  "Baseline",
-  "ServiceNow member",
-  "Moveworks member",
-  "Replacement + unmatched request",
-];
 const labels = {
   live: "Read-only API",
   fixture: "Sample data",
@@ -164,7 +158,7 @@ export function SourcesIntegrationsPage() {
     return () => controller.abort();
   }, []);
 
-  function sync(source: SourceSystem, action: "sync" | "advance" | "replay") {
+  function sync(source: SourceSystem, action: "sync") {
     void run(async () => {
       const next = await sourceApi.sync(source, action);
       setData(next);
@@ -196,9 +190,8 @@ export function SourcesIntegrationsPage() {
               : " · PurpleSuite records are read only."}
           </p>
           <p>
-            Stage {data.revision}: {stages[data.revision] ?? "Unknown"} ·{" "}
-            {data.requestCount} requests · {data.instanceCount} Eval Instances ·{" "}
-            {data.grantCount} Labs grants
+            POV environment records · {data.requestCount} requests ·{" "}
+            {data.instanceCount} Eval Instances · {data.grantCount} Labs grants
           </p>
           {feedback}
           <div className="sources-grid">
@@ -231,32 +224,13 @@ export function SourcesIntegrationsPage() {
                   </dl>
                   {attempt?.error && <p role="alert">{attempt.error}</p>}
                   <div className="sources-actions">
-                    {source === "eval_instances" ? (
-                      <>
-                        <button
-                          type="button"
-                          disabled={busy || data.revision >= 3}
-                          onClick={() => sync(source, "advance")}
-                        >
-                          Next Eval Instances stage
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => sync(source, "replay")}
-                        >
-                          Repeat current stage
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => sync(source, "sync")}
-                      >
-                        Sync {sourceNames[source]}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => sync(source, "sync")}
+                    >
+                      Sync {sourceNames[source]}
+                    </button>
                   </div>
                 </section>
               ),
@@ -324,6 +298,115 @@ export function SourceWorkspaceReset({
   );
 }
 
+function PlanSelection({
+  data,
+  povId,
+  refresh,
+}: {
+  data: PovSourcesView;
+  povId: string;
+  refresh: () => Promise<void>;
+}) {
+  const [selectedId, setSelectedId] = useState("");
+  const { busy, submit: run, notice } = useAction();
+  const selected = data.availablePlans.find((p) => p.id === selectedId);
+  return (
+    <section aria-label="Select plan input">
+      <h3>Select plan input</h3>
+      <p>
+        Link an accepted plan on this CRM opportunity. Apply one selected plan
+        to editable scope and criteria, without merging other plans or
+        overwriting manual edits.
+      </p>
+      {data.availablePlans.length === 0 ? (
+        <p>No eligible accepted plans on this opportunity.</p>
+      ) : (
+        <form
+          className="sources-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            const action = String(form.get("action"));
+            void run(async () => {
+              if (!selected || (action !== "link" && action !== "apply"))
+                throw new Error("Select a plan and action.");
+              const result = await sourceApi.plan(povId, selected.id, action, {
+                expectedRevision: selected.revision,
+                reason: String(form.get("reason") ?? ""),
+                ...(action === "apply"
+                  ? { expectedWorkspaceRevision: data.workspaceRevision }
+                  : {}),
+              });
+              await refresh();
+              return result.status === "unchanged"
+                ? "Already recorded. Local edits were preserved."
+                : action === "link"
+                  ? "Plan linked. Scope and criteria remain unchanged until you apply it."
+                  : "Selected plan applied to scope and criteria.";
+            });
+          }}
+        >
+          <label>
+            Accepted plan
+            <select
+              required
+              value={selectedId}
+              onChange={(event) => setSelectedId(event.target.value)}
+            >
+              <option value="">Select a plan</option>
+              {data.availablePlans.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title} · {p.id}
+                  {p.linked ? " · Linked" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          {selected && (
+            <div>
+              <p>Source revision: {selected.revision ?? "Not supplied"}</p>
+              <p>{selected.scope ?? "No source scope."}</p>
+              <ul>
+                {selected.criteria?.map((c, i) => (
+                  <li key={c.sourceId ?? `${i}:${c.text}`}>
+                    {c.text}
+                    {c.target ? ` · ${c.target}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <label>
+            Action
+            <select name="action" defaultValue="link">
+              <option value="link">Link selected plan only</option>
+              {data.canApplyPlan && selected?.linked && (
+                <option value="apply">Apply selected plan</option>
+              )}
+            </select>
+          </label>
+          <label>
+            Reason
+            <input name="reason" required maxLength={500} />
+          </label>
+          <button type="submit" disabled={busy || !selected}>
+            Record plan action
+          </button>
+          {notice}
+        </form>
+      )}
+      {data.scopeProvenance && (
+        <p>
+          Last applied input: {data.scopeProvenance.planId} · Revision{" "}
+          {data.scopeProvenance.revision ?? "Not supplied"} ·{" "}
+          {data.scopeProvenance.appliedAt}. Subsequent manual edits remain
+          local.
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function PovSourcesPanel({
   povId,
   requirementVersion,
@@ -387,6 +470,16 @@ export function PovSourcesPanel({
             </ul>
           )}
           <h3>Purple Pages plans</h3>
+          {data.canLinkPlan && (
+            <PlanSelection
+              data={data}
+              povId={povId}
+              refresh={async () => {
+                setData(await sourceApi.pov(povId));
+                await onChange?.();
+              }}
+            />
+          )}
           {data.plans.length === 0 ? (
             <p>No linked plans.</p>
           ) : (
@@ -419,9 +512,17 @@ export function PovSourcesPanel({
             <p>No linked environments.</p>
           )}
           <ul className="sources-list">
-            {data.environments.map(({ request, instances }) => (
+            {data.environments.map(({ request, instances, provenance }) => (
               <li key={request.externalId}>
                 <strong>Eval Instances request</strong>{" "}
+                <details>
+                  <summary>Source metadata</summary>
+                  <p>
+                    Provenance: {provenance ?? "Unknown"}. Status and dates
+                    describe this source record, not an external provisioning
+                    action.
+                  </p>
+                </details>
                 <code>{request.externalId}</code> · {request.status}
                 {request.requestedOn && ` · Requested ${request.requestedOn}`}
                 <ul>
@@ -443,12 +544,19 @@ export function PovSourcesPanel({
             {data.grants.map((grant) => (
               <li key={grant.id}>
                 <strong>Labs access grant</strong> <code>{grant.id}</code> ·{" "}
+                <details>
+                  <summary>Source metadata</summary>
+                  <p>
+                    Provenance: {grant.provenance ?? "Unknown"}. The access ID
+                    is distinct from its instance/sandbox reference.
+                  </p>
+                </details>
                 {grant.status}
                 {grant.grantedOn && ` · Granted ${grant.grantedOn}`}
                 {grant.endsOn && ` · Ends ${grant.endsOn}`}
                 {grant.sandboxReference && (
                   <p>
-                    Shared sandbox (not an access ID):{" "}
+                    Lab instance / sandbox reference (not an access ID):{" "}
                     <code>{grant.sandboxReference}</code>
                   </p>
                 )}

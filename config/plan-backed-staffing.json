@@ -1,0 +1,301 @@
+{
+  "version": 1,
+  "id": "purple-synthetic-staffing-v2",
+  "approval": {
+    "status": "approved",
+    "approvedBy": "Ian",
+    "approvedOn": "2026-12-20",
+    "proposal": "tasks/TASK-14/team-environment-design.md",
+    "proposalVersion": 1
+  },
+  "rows": [
+    {
+      "opportunityId": "4f0dc046-6b80-44e7-a9c8-e71a87d99b44",
+      "opportunityName": "Alder Reach Transit Authority | Employee request intake",
+      "accountId": "2c415618-d18d-4a52-b9fe-284cb6132a26",
+      "accountName": "Alder Reach Transit Authority",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se"
+    },
+    {
+      "opportunityId": "aa18f7bd-e7ba-4ff1-9fd2-b7a566c32733",
+      "opportunityName": "Alder Reach Transit Authority | Multilingual employee help",
+      "accountId": "2c415618-d18d-4a52-b9fe-284cb6132a26",
+      "accountName": "Alder Reach Transit Authority",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se"
+    },
+    {
+      "opportunityId": "dc3f5d3a-5d12-451a-a26d-e534e73a7017",
+      "opportunityName": "Aozora Glen Payments | Customer case handoff",
+      "accountId": "8dea8984-0dbd-4c66-b19f-dd10d067dc31",
+      "accountName": "Aozora Glen Payments",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se-observatory"
+    },
+    {
+      "opportunityId": "98ec2906-9973-4362-84aa-51c7ef0ba6f3",
+      "opportunityName": "Aozora Glen Payments | Knowledge answer quality",
+      "accountId": "8dea8984-0dbd-4c66-b19f-dd10d067dc31",
+      "accountName": "Aozora Glen Payments",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se-observatory"
+    },
+    {
+      "opportunityId": "ff4fee0d-fe44-4831-8749-a0aa79b77c3d",
+      "opportunityName": "Banksia Field Logistics | Employee request intake",
+      "accountId": "dc02f950-0941-4a1c-a689-c3783ad33fe2",
+      "accountName": "Banksia Field Logistics",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se-observatory"
+    },
+    {
+      "opportunityId": "c86bd8c0-7800-47e8-9fab-ecd559c7a10a",
+      "opportunityName": "Banksia Field Logistics | Service desk triage",
+      "accountId": "dc02f950-0941-4a1c-a689-c3783ad33fe2",
+      "accountName": "Banksia Field Logistics",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se-observatory"
+    },
+    {
+      "opportunityId": "a046b7f9-944e-49d7-9af6-00d544bae3a6",
+      "opportunityName": "Briarwake Outfitters | Customer case handoff",
+      "accountId": "4fd4c9c6-3cb4-4323-a7c5-93a065bea4ef",
+      "accountName": "Briarwake Outfitters",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se"
+    },
+    {
+      "opportunityId": "661fb7a6-b5e4-45a8-8410-4bf7d4cedf10",
+      "opportunityName": "Briarwake Outfitters | Operations request reconciliation",
+      "accountId": "4fd4c9c6-3cb4-4323-a7c5-93a065bea4ef",
+      "accountName": "Briarwake Outfitters",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se"
+    },
+    {
+      "opportunityId": "457d085a-d04b-4242-a0a1-2932d6030dc7",
+      "opportunityName": "Brightfen Merchants | Knowledge answer quality",
+      "accountId": "fee2e5c4-05bb-4e86-ae54-222ad31708a4",
+      "accountName": "Brightfen Merchants",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se"
+    },
+    {
+      "opportunityId": "b9cee3d4-1a45-4fce-b291-64cd78ccbe45",
+      "opportunityName": "Copperlit Community Bank | Multilingual employee help",
+      "accountId": "fe83954c-6682-4d88-aed4-5f4916663486",
+      "accountName": "Copperlit Community Bank",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se"
+    },
+    {
+      "opportunityId": "68b492ba-21d6-405e-9b12-ae0e44c4a503",
+      "opportunityName": "Ferravale Components | Operations request reconciliation",
+      "accountId": "ed2b5da3-2a96-4095-8724-6eae9509dbdf",
+      "accountName": "Ferravale Components",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se"
+    },
+    {
+      "opportunityId": "ee8acaa4-c145-4bb3-aa16-1dc00cd4747a",
+      "opportunityName": "Ferravale Components | Service desk triage",
+      "accountId": "ed2b5da3-2a96-4095-8724-6eae9509dbdf",
+      "accountName": "Ferravale Components",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se"
+    },
+    {
+      "opportunityId": "2439100d-9c94-4cfb-a616-6ee9a974518b",
+      "opportunityName": "Indus Lantern Retail | Policy self-service",
+      "accountId": "ae33ba73-9cc4-4f5d-8919-94037062916a",
+      "accountName": "Indus Lantern Retail",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se-observatory"
+    },
+    {
+      "opportunityId": "114b3896-8172-4a24-bfda-9b25481e551b",
+      "opportunityName": "Juniper Reach Diagnostics | New hire service access",
+      "accountId": "a928f411-ffe1-4e44-88c3-76843a3e82f4",
+      "accountName": "Juniper Reach Diagnostics",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se"
+    },
+    {
+      "opportunityId": "8b018c7c-779b-4da3-bece-0a92610bc39e",
+      "opportunityName": "Kestrelglass Networks | Incident visibility",
+      "accountId": "50fa3673-a5f0-40e9-8c56-bbcccf0d074a",
+      "accountName": "Kestrelglass Networks",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se"
+    },
+    {
+      "opportunityId": "2a34a45a-0820-4f01-a01c-c8e074f5f821",
+      "opportunityName": "Kestrelglass Networks | New hire service access",
+      "accountId": "50fa3673-a5f0-40e9-8c56-bbcccf0d074a",
+      "accountName": "Kestrelglass Networks",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se"
+    },
+    {
+      "opportunityId": "00954002-478e-424a-be78-42539085a25c",
+      "opportunityName": "Koruvale Health Collective | New hire service access",
+      "accountId": "67691022-a068-4d12-91c6-88f4aeded69d",
+      "accountName": "Koruvale Health Collective",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se-observatory"
+    },
+    {
+      "opportunityId": "7a7a61fb-89a8-4970-b687-518041e97afd",
+      "opportunityName": "Lanternshoal Media | Policy self-service",
+      "accountId": "e47fea89-d659-4fe1-b6bc-2e5b6a7006b6",
+      "accountName": "Lanternshoal Media",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se"
+    },
+    {
+      "opportunityId": "c54006b1-ba4d-4b76-a814-8a8cc3058ad0",
+      "opportunityName": "Meridian Fen Mutual | Customer case handoff",
+      "accountId": "ebc88e61-e03d-47f9-a7d0-a1a4ccd52a4f",
+      "accountName": "Meridian Fen Mutual",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se"
+    },
+    {
+      "opportunityId": "bb899bcf-87de-4b5b-8880-25e63fd4a8fd",
+      "opportunityName": "Meridian Fen Mutual | Knowledge answer quality",
+      "accountId": "ebc88e61-e03d-47f9-a7d0-a1a4ccd52a4f",
+      "accountName": "Meridian Fen Mutual",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se"
+    },
+    {
+      "opportunityId": "c79b6d66-597a-4aa0-a63a-512064e11db5",
+      "opportunityName": "Miraefield Media Lab | Employee request intake",
+      "accountId": "b61d3557-d630-4df5-a4d6-8d0f87306ca7",
+      "accountName": "Miraefield Media Lab",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se-observatory"
+    },
+    {
+      "opportunityId": "68222a70-ed2a-40a9-9995-4b00ee2564da",
+      "opportunityName": "Miraefield Media Lab | Incident visibility",
+      "accountId": "b61d3557-d630-4df5-a4d6-8d0f87306ca7",
+      "accountName": "Miraefield Media Lab",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se-observatory"
+    },
+    {
+      "opportunityId": "b2a8301d-4d97-4e28-8d46-df6942d072db",
+      "opportunityName": "Moorhaven Risk Partners | Customer case handoff",
+      "accountId": "08dbf49b-3f80-4a4e-ab29-f3089f93cf61",
+      "accountName": "Moorhaven Risk Partners",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se-observatory"
+    },
+    {
+      "opportunityId": "7dc7f56d-b1b1-451a-9734-096cecff0360",
+      "opportunityName": "Moorhaven Risk Partners | Incident visibility",
+      "accountId": "08dbf49b-3f80-4a4e-ab29-f3089f93cf61",
+      "accountName": "Moorhaven Risk Partners",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se-observatory"
+    },
+    {
+      "opportunityId": "4ad3f9cb-b8f5-477f-ad08-b4acfd791486",
+      "opportunityName": "Nordbrynn Health Labs | Incident visibility",
+      "accountId": "bbe0a11f-3f43-42f8-a407-ec81ed0be0d8",
+      "accountName": "Nordbrynn Health Labs",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se-observatory"
+    },
+    {
+      "opportunityId": "284af5fa-f51b-454a-90ed-58f0c45b7bd8",
+      "opportunityName": "Nordbrynn Health Labs | Policy self-service",
+      "accountId": "bbe0a11f-3f43-42f8-a407-ec81ed0be0d8",
+      "accountName": "Nordbrynn Health Labs",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se-observatory"
+    },
+    {
+      "opportunityId": "64abb34d-b1e1-4219-82ce-0012ef23c572",
+      "opportunityName": "Orchid Span Technology | Multilingual employee help",
+      "accountId": "3bcf2603-3be4-49b0-8df3-8b0d710a947c",
+      "accountName": "Orchid Span Technology",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se-observatory"
+    },
+    {
+      "opportunityId": "8bb9b1cb-06c7-47ed-934c-5e8981874cc7",
+      "opportunityName": "Peregrine Basin Public Libraries | New hire service access",
+      "accountId": "420d1699-5621-4152-90de-45de06e0d488",
+      "accountName": "Peregrine Basin Public Libraries",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se"
+    },
+    {
+      "opportunityId": "2051ffc6-4aa6-47d8-80c2-3be2d4f49b1c",
+      "opportunityName": "Rowan Quay University | Service desk triage",
+      "accountId": "833e4486-bd38-47ad-b575-4c173789e73d",
+      "accountName": "Rowan Quay University",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se-observatory"
+    },
+    {
+      "opportunityId": "d6f7fe2e-d505-4fb2-bcca-f922802da0cc",
+      "opportunityName": "Sablebridge Care Network | Employee request intake",
+      "accountId": "5f711586-1bb7-4cb7-978d-02c5c98d9ad2",
+      "accountName": "Sablebridge Care Network",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se"
+    },
+    {
+      "opportunityId": "ca4f9c25-fa82-40dc-898b-50fcdfd27427",
+      "opportunityName": "Sablebridge Care Network | Service desk triage",
+      "accountId": "5f711586-1bb7-4cb7-978d-02c5c98d9ad2",
+      "accountName": "Sablebridge Care Network",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se"
+    },
+    {
+      "opportunityId": "7858329c-d5d3-44f5-81c9-b68081f80c72",
+      "opportunityName": "Silberquell Instruments | Multilingual employee help",
+      "accountId": "e80344c6-c6b8-4c20-9f09-415ef1f9eac1",
+      "accountName": "Silberquell Instruments",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se-observatory"
+    },
+    {
+      "opportunityId": "064e2bb5-7a87-46a1-b7e9-27ce1a679b40",
+      "opportunityName": "Ternhollow Utilities | Knowledge answer quality",
+      "accountId": "c2d3ca8b-4677-4b09-9421-75d307214f10",
+      "accountName": "Ternhollow Utilities",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se"
+    },
+    {
+      "opportunityId": "62ec8d5a-2f99-48bb-8782-bf0bc3616955",
+      "opportunityName": "Valemont Signal Works | Operations request reconciliation",
+      "accountId": "85433bd2-09e1-419e-8599-e0c245a0c9ba",
+      "accountName": "Valemont Signal Works",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se-observatory"
+    },
+    {
+      "opportunityId": "b2e3534a-0e86-4b0f-8617-6e5195eb9a32",
+      "opportunityName": "Valemont Signal Works | Operations request reconciliation",
+      "accountId": "85433bd2-09e1-419e-8599-e0c245a0c9ba",
+      "accountName": "Valemont Signal Works",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se-observatory"
+    },
+    {
+      "opportunityId": "199d6c97-bc5b-4633-b62d-9695b3c18f42",
+      "opportunityName": "Veldhaven Service Cooperative | Policy self-service",
+      "accountId": "c0c170a6-3d60-4521-932e-e92700da5d17",
+      "accountName": "Veldhaven Service Cooperative",
+      "teamId": "fixture-team-dispatch",
+      "primeSeId": "fixture-se-observatory"
+    }
+  ]
+}
