@@ -7,6 +7,7 @@ The loopback workspace combines a scoped POV registry, staffing, effort, notific
 - [PurpleSuite integration handoff](docs/purplesuite-integration-handoff.md)
 - [Local Agent Readiness baseline](docs/readiness-baseline.md)
 - [Opt-in compact Offline demo setup](docs/demo-setup.md)
+- [Approved Hybrid mappings and opt-in walkthrough](docs/hybrid-setup.md)
 - [Repository instructions](AGENTS.md)
 
 ## Run the production build locally

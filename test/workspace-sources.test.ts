@@ -461,7 +461,10 @@ test("mocked Hybrid uses accepted CRM facts, keeps null/omission distinct and re
     (await source.sync(admin, "purple_pages")).sources[1]?.attempt?.status,
     "blocked",
   );
-  assert.equal((await source.sync(admin, "eval_instances")).instanceCount, 1);
+  assert.equal(
+    (await source.sync(admin, "eval_instances")).sources[2]?.attempt?.status,
+    "blocked",
+  );
   const crmBefore = source.status(admin).sources[0];
   const pagesBefore = source.status(admin).sources[1];
   const rebuilt = await source.reset(admin, workspaceResetConfirmation);

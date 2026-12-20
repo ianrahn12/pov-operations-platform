@@ -33,6 +33,11 @@ import {
 import { sourceStore } from "../db/source-store.ts";
 import { writeTransaction } from "../db/transactions.ts";
 import {
+  applyHybridMappingsInTransaction,
+  populationMetadataKey,
+  storedHybridMappings,
+} from "./hybrid-mappings.ts";
+import {
   createFixtureSourceAdapters,
   FIXTURE_SEED_ANCHOR,
   FIXTURE_STAGES,
@@ -284,6 +289,24 @@ export function createWorkspaceSources(
           "The latest Purple CRM refresh failed. Retained records are last known.",
         );
         return status(actor);
+      }
+      if (
+        mode === "hybrid" &&
+        (source === "eval_instances" || source === "labs")
+      ) {
+        let approved = false;
+        try {
+          approved = storedHybridMappings(database) !== undefined;
+        } catch {
+          approved = false;
+        }
+        if (!approved) {
+          failed(
+            "blocked",
+            "Import the approved Hybrid staffing mappings before syncing Eval Instances or Labs. Discovery snapshots staffing only when a POV is created.",
+          );
+          return status(actor);
+        }
       }
       try {
         const batch = validated(
@@ -592,6 +615,11 @@ export function createWorkspaceSources(
         mode === "offline" ? await readOfflineFixtureBaseline() : undefined;
       const state = workspaceState(database);
       writeTransaction(database, () => {
+        const mappings =
+          mode === "hybrid" ? storedHybridMappings(database) : undefined;
+        database
+          .prepare("DELETE FROM app_metadata WHERE key=?")
+          .run(populationMetadataKey);
         database.exec(`
           DELETE FROM app_metadata WHERE key = 'compact_demo_setup';
           DELETE FROM notifications;
@@ -626,6 +654,7 @@ export function createWorkspaceSources(
           seedOfflineFixtureBaseline(database, baseline);
         } else {
           seedSourcePersonas(database);
+          if (mappings) applyHybridMappingsInTransaction(database, mappings);
           if (store.lastSuccess("purple_crm")) {
             const rebuilt = synthetic(
               1,

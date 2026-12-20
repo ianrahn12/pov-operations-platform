@@ -5,6 +5,7 @@ export const demoBuildVersion = {
   format: 1,
   applicationVersion: demoApplicationVersion,
   demoSetupVersion,
+  hybridSetupVersion: "hybrid-walkthrough-v1",
 };
 
 export function matchesDemoBuild(value: unknown): boolean {
