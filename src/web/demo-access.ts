@@ -31,9 +31,9 @@ function signInPage(failed = false) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in | Factory | POV Operations Platform</title><link rel="stylesheet" href="/sign-in.css"></head><body><main>
 <section class="sign-in-card" aria-labelledby="sign-in-heading">
 <header class="brand-lockup"><p class="brand">Factory</p><p class="brand-context">POV Operations Platform</p></header>
-<h1 id="sign-in-heading">Sign in</h1><p class="intro">Enter your shared access code to continue.</p>
+<h1 id="sign-in-heading">Sign in</h1><p class="intro">Enter your access code to continue.</p>
 ${failed ? '<p class="sign-in-error" role="alert">Sign-in could not be completed. Check your access code or try again later.</p>' : ""}
-<form method="post" action="/sign-in"><label for="access-code">Shared access code</label><input id="access-code" type="password" name="password" autocomplete="current-password" required maxlength="256"><button type="submit">Sign in</button></form>
+<form method="post" action="/sign-in"><label for="access-code">Access code</label><input id="access-code" type="password" name="password" autocomplete="current-password" required maxlength="256"><button type="submit">Sign in</button></form>
 </section>
 </main></body></html>`;
 }
