@@ -116,6 +116,7 @@ export type PovDetail = {
     valueCents: number | null;
     outcome: string | null;
     closedOn: string | null;
+    forecastCloseOn: string | null;
     ae: string | null;
   } | null;
   contributors: (PovContributor & {

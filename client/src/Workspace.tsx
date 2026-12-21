@@ -300,7 +300,10 @@ function DetailPage({ id }: { id: string }) {
                     <dt>CRM outcome / close date</dt>
                     <dd>
                       {detail.commercial.outcome ?? "Unknown"} /{" "}
-                      {detail.commercial.closedOn ?? "Unknown"}
+                      {detail.commercial.outcome === "pending" &&
+                      detail.commercial.forecastCloseOn
+                        ? `${detail.commercial.forecastCloseOn} (forecast)`
+                        : (detail.commercial.closedOn ?? "Unknown")}
                     </dd>
                   </div>
                 </>

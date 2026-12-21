@@ -41,7 +41,8 @@ const registryRows = `
          p.planned_start_on AS plannedStartOn, p.target_completion_on AS targetCompletionOn,
          p.next_steps AS nextSteps, p.risks, p.meaningful_updated_at AS meaningfulUpdatedAt,
          p.manual_risk_reason AS manualRiskReason, p.manual_risk_at AS manualRiskAt, p.created_at AS createdAt,
-         o.stage, o.value_cents AS valueCents, o.outcome, o.closed_on AS closedOn, COALESCE(o.ae, a.ae) AS ae,
+         o.stage, o.value_cents AS valueCents, o.outcome, o.closed_on AS closedOn,
+         o.forecast_close_on AS forecastCloseOn, COALESCE(o.ae, a.ae) AS ae,
          se.name AS primeSeName, ${teamDisplayNameSql} AS teamName
   FROM povs p JOIN opportunities o ON p.opportunity_id = o.id
   JOIN accounts a ON o.account_id = a.id
