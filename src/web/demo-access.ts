@@ -33,8 +33,7 @@ function signInPage(failed = false) {
 <header class="brand-lockup"><p class="brand">Factory</p><p class="brand-context">POV Operations Platform</p></header>
 <h1 id="sign-in-heading">Sign in</h1><p class="intro">Enter your shared access code to continue.</p>
 ${failed ? '<p class="sign-in-error" role="alert">Sign-in could not be completed. Check your access code or try again later.</p>' : ""}
-<form method="post" action="/sign-in"><label for="access-code">Shared access code</label><input id="access-code" type="password" name="password" autocomplete="current-password" required maxlength="256" aria-describedby="access-help"><button type="submit">Sign in</button></form>
-<p class="access-help" id="access-help">Switching views changes what you can see. Views are not individual accounts.</p>
+<form method="post" action="/sign-in"><label for="access-code">Shared access code</label><input id="access-code" type="password" name="password" autocomplete="current-password" required maxlength="256"><button type="submit">Sign in</button></form>
 </section>
 </main></body></html>`;
 }
@@ -50,7 +49,10 @@ function sendSignInPage(response: Response, status: number, failed = false) {
 
 export function createDemoAccess(
   config: HostedDemoConfig,
-  options: { now?: () => number } = {},
+  options: {
+    now?: () => number;
+    onSignIn?: (request: Request, response: Response, scope: string) => boolean;
+  } = {},
 ) {
   const now = options.now ?? Date.now;
   const origin = new URL(config.origin);
@@ -162,12 +164,13 @@ export function createDemoAccess(
       }
       const token = randomBytes(32).toString("base64url");
       sessions.set(token, { expires: at + demoSessionLifetimeMs });
-      response.clearCookie("pov_mvp_persona", cookieOptions);
+      const initialized = options.onSignIn?.(request, response, token) ?? false;
+      if (!initialized) response.clearCookie("pov_mvp_persona", cookieOptions);
       response.cookie(cookieName, token, {
         ...cookieOptions,
         maxAge: demoSessionLifetimeMs,
       });
-      response.redirect(303, "/");
+      response.redirect(303, initialized ? "/my-workspace" : "/");
     },
   );
 

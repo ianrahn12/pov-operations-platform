@@ -5,6 +5,7 @@ import {
   requiredSourceLabels,
   type SourceIssue,
   sourceNames,
+  sourceStatusMessage,
   workspaceResetConfirmation,
 } from "../../src/contracts/source-workspace.ts";
 import type { SourceSystem } from "../../src/contracts/sources.ts";
@@ -18,7 +19,9 @@ const labels = {
   synthetic: "Sample source",
 };
 const errorMessage = (error: unknown) =>
-  error instanceof Error ? error.message : "Could not load sources.";
+  error instanceof Error
+    ? sourceStatusMessage(error.message)
+    : "Could not load sources.";
 
 function DecisionForm({
   save,
@@ -222,7 +225,9 @@ export function SourcesIntegrationsPage() {
                       </>
                     )}
                   </dl>
-                  {attempt?.error && <p role="alert">{attempt.error}</p>}
+                  {attempt?.error && (
+                    <p role="alert">{sourceStatusMessage(attempt.error)}</p>
+                  )}
                   <div className="sources-actions">
                     <button
                       type="button"
@@ -469,7 +474,7 @@ export function PovSourcesPanel({
               ))}
             </ul>
           )}
-          <h3>Purple Pages plans</h3>
+          <h3>Pages plans</h3>
           {data.canLinkPlan && (
             <PlanSelection
               data={data}

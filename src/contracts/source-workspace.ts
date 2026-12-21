@@ -4,19 +4,30 @@ import type { PurplePlan, SourceModeLabel, SourceSystem } from "./sources.ts";
 export const workspaceResetConfirmation = "RESET SYNTHETIC WORKSPACE";
 
 export const sourceNames = {
-  purple_crm: "Purple CRM",
-  purple_pages: "Purple Pages",
+  purple_crm: "CRM",
+  purple_pages: "Pages",
   eval_instances: "Eval Instances",
   labs: "Labs",
 } as const;
 
 export const requiredSourceLabels = {
-  plan: "A Purple Pages plan is not linked.",
+  plan: "A Pages plan is not linked.",
   criteria: "Working success criteria are missing.",
   servicenow: "An applicable ServiceNow Eval Instance is missing.",
   moveworks: "An applicable Moveworks Eval Instance is missing.",
   labs: "An individual Labs access grant is missing.",
 };
+
+export function sourceStatusMessage(message: string): string {
+  switch (message) {
+    case "Sync Purple CRM successfully before importing dependent records.":
+      return "Sync CRM successfully before importing dependent records.";
+    case "The latest Purple CRM refresh failed. Retained records are last known.":
+      return "The latest CRM refresh failed. Retained records are last known.";
+    default:
+      return message;
+  }
+}
 
 export type SourceCounts = {
   processed: number;

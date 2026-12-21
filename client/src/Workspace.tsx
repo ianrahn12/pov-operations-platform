@@ -581,10 +581,6 @@ export function WorkspaceApp() {
           ) : (
             <section>
               <h1>Choose a view</h1>
-              <p>
-                Switching views changes what you can see. Views are not
-                individual accounts.
-              </p>
             </section>
           )
         }

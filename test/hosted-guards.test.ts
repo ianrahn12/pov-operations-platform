@@ -217,7 +217,11 @@ async function protectedApp(t: TestContext, accessCode = password) {
   );
   let clock = Date.UTC(2026, 5, 15);
   const config = { ...settings(dir), password: accessCode };
-  const access = createDemoAccess(config, { now: () => clock });
+  const access: ReturnType<typeof createDemoAccess> = createDemoAccess(config, {
+    now: () => clock,
+    onSignIn: (request, response, scope) =>
+      sessions.startExecutive(request, response, scope),
+  });
   const sessions = createPersonaSessions(fixturePersonaDirectory(db), {
     workspaceAllowed: access.workspaceAllowed,
     sessionScope: access.sessionId,
@@ -337,7 +341,7 @@ test("hosted sign-in HTML preserves the same-origin form submission without acce
 
   const signedIn = await submit(origin);
   assert.equal(signedIn.status, 303);
-  assert.equal(signedIn.headers.get("location"), "/");
+  assert.equal(signedIn.headers.get("location"), "/my-workspace");
   assert.equal(signedIn.headers.get("referrer-policy"), "no-referrer");
   const shared = token(signedIn);
   assert.match(shared, /^__Host-pov_demo=/);
@@ -359,7 +363,7 @@ test("sign-in presentation loads anonymously without relaxing the hosted boundar
   assert.match(html, /<label for="access-code">Shared access code<\/label>/);
   assert.match(
     html,
-    /<input id="access-code" type="password" name="password" autocomplete="current-password" required maxlength="256" aria-describedby="access-help">/,
+    /<input id="access-code" type="password" name="password" autocomplete="current-password" required maxlength="256">/,
   );
   assert.doesNotMatch(html, /<style\b|\sstyle=|<script\b/);
 
@@ -416,11 +420,7 @@ test("hosted shared sign-in protects HTML, assets, all JSON and persona selectio
     const text = await response.text();
     assert.ok(text.includes("Shared access code"));
     assert.doesNotMatch(text, /demo|fictional|persona/i);
-    assert.ok(
-      text.includes(
-        "Switching views changes what you can see. Views are not individual accounts.",
-      ),
-    );
+    assert.doesNotMatch(text, /Switching views changes what you can see/);
     assert.ok(!text.includes(password));
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.ok(
@@ -520,6 +520,83 @@ test("hosted shared sign-in protects HTML, assets, all JSON and persona selectio
     ).status,
     401,
   );
+});
+
+test("fresh sign-in starts Executive once while explicit views and direct-route permissions remain intact", async (t) => {
+  const { request, login, token, persona, select } = await protectedApp(t);
+  assert.equal((await request("/my-workspace")).status, 401);
+  assert.deepEqual(
+    (await login(undefined, "wrong")).headers.getSetCookie(),
+    [],
+  );
+  const signedIn = await login();
+  const shared = token(signedIn);
+  const executive = persona(signedIn);
+  assert.ok(shared && executive);
+  assert.equal(signedIn.headers.get("location"), "/my-workspace");
+  const headers = { cookie: `${shared}; ${executive}` };
+  const view = await (await request("/api/session", { headers })).json();
+  assert.equal(view.persona.role, "executive");
+  assert.equal(view.capabilities.administration, false);
+  assert.equal(view.capabilities.teamWorkspace, true);
+  for (const path of ["/my-workspace", "/reporting", "/api/reporting"]) {
+    assert.equal((await request(path, { headers })).status, 200, path);
+  }
+  for (const path of ["/integrations", "/settings", "/api/settings"]) {
+    assert.equal((await request(path, { headers })).status, 403, path);
+  }
+  const choices = await (await request("/api/personas", { headers })).json();
+  assert.deepEqual(
+    choices.personas.map((p: { label: string }) => p.label),
+    ["Solutions engineer", "SE manager", "Executive", "Administrator"],
+  );
+
+  const switched = await select(shared, "fixture-se", executive);
+  const selected = persona(switched);
+  const selectedHeaders = { cookie: `${shared}; ${selected}` };
+  for (let reload = 0; reload < 2; reload++) {
+    const response = await request("/api/session", {
+      headers: selectedHeaders,
+    });
+    assert.equal((await response.json()).persona.role, "se");
+    assert.deepEqual(response.headers.getSetCookie(), []);
+    assert.equal(
+      (await request("/my-workspace", { headers: selectedHeaders })).status,
+      200,
+    );
+    assert.equal(
+      (await request("/team-workspace", { headers: selectedHeaders })).status,
+      403,
+    );
+  }
+  assert.equal(
+    (await request("/api/session", { headers: { cookie: shared } })).status,
+    200,
+  );
+  assert.equal(
+    (
+      await (
+        await request("/api/session", { headers: { cookie: shared } })
+      ).json()
+    ).persona,
+    null,
+  );
+  const signedOut = await request("/sign-out", {
+    method: "POST",
+    headers: { ...selectedHeaders, origin },
+  });
+  assert.equal(signedOut.status, 303);
+  assert.equal(
+    (await request("/api/session", { headers: selectedHeaders })).status,
+    401,
+  );
+  const fresh = await login();
+  const freshView = await (
+    await request("/api/session", {
+      headers: { cookie: `${token(fresh)}; ${persona(fresh)}` },
+    })
+  ).json();
+  assert.equal(freshView.persona.role, "executive");
 });
 
 test("hosted workspace HTML preserves the same-origin sign-out form submission", async (t) => {

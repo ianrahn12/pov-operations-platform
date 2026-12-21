@@ -4,6 +4,7 @@ import {
   json,
   type Request,
   type RequestHandler,
+  type Response,
   Router,
 } from "express";
 import { type Actor, isAdministrator } from "../authorization/policy.ts";
@@ -59,6 +60,38 @@ export function createPersonaSessions(
     { personaId: string; expires: number; scope: string | undefined }
   >();
   const router = Router();
+
+  function select(
+    persona: Persona,
+    request: Request,
+    response: Response,
+    scope = options.sessionScope?.(request),
+  ) {
+    const timestamp = now();
+    const previous = readToken(request);
+    if (previous) sessions.delete(previous);
+    for (const [key, session] of sessions) {
+      if (session.expires <= timestamp) sessions.delete(key);
+    }
+    if (sessions.size >= maxSessions) {
+      const oldest = sessions.keys().next().value;
+      if (oldest) sessions.delete(oldest);
+    }
+
+    const token = randomUUID();
+    sessions.set(token, {
+      personaId: persona.actor.id,
+      expires: timestamp + durationMs,
+      scope,
+    });
+    response.cookie(cookieName, token, {
+      httpOnly: true,
+      sameSite: "strict",
+      secure: options.secureCookies,
+      path: "/",
+      maxAge: durationMs,
+    });
+  }
 
   function current(request: Request): Persona | undefined {
     if (!options.workspaceAllowed(request)) return undefined;
@@ -119,30 +152,7 @@ export function createPersonaSessions(
         return;
       }
 
-      const timestamp = now();
-      const previous = readToken(request);
-      if (previous) sessions.delete(previous);
-      for (const [key, session] of sessions) {
-        if (session.expires <= timestamp) sessions.delete(key);
-      }
-      if (sessions.size >= maxSessions) {
-        const oldest = sessions.keys().next().value;
-        if (oldest) sessions.delete(oldest);
-      }
-
-      const token = randomUUID();
-      sessions.set(token, {
-        personaId: persona.actor.id,
-        expires: timestamp + durationMs,
-        scope: options.sessionScope?.(request),
-      });
-      response.cookie(cookieName, token, {
-        httpOnly: true,
-        sameSite: "strict",
-        secure: options.secureCookies,
-        path: "/",
-        maxAge: durationMs,
-      });
+      select(persona, request, response);
       response.json(sessionView(persona));
     },
   );
@@ -160,6 +170,14 @@ export function createPersonaSessions(
 
   return {
     router,
+    startExecutive(request: Request, response: Response, scope: string) {
+      const summary = directory.list().find(({ role }) => role === "executive");
+      const persona = summary && directory.find(summary.id);
+      if (persona?.actor.role !== "executive") return false;
+      // The request still carries the previous parent cookie during sign-in.
+      select(persona, request, response, scope);
+      return true;
+    },
     workspaceAllowed: options.workspaceAllowed,
     actor: (request: Request) => current(request)?.actor,
   };
