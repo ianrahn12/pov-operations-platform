@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 10
     env:
       FACTORY_DROID_AUTO_UPDATE_ENABLED: 'false'
+    outputs:
+      comment: ${{ steps.check.outputs.comment }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -39,6 +41,7 @@ jobs:
         run: |
           set -euo pipefail
           git diff --no-ext-diff --no-textconv --no-color HEAD^..HEAD > "$RUNNER_TEMP/release-impact.diff"
+          git diff --no-ext-diff --no-color --name-status -z HEAD^..HEAD > "$RUNNER_TEMP/release-impact.files"
           git log -1 --format=%B > "$RUNNER_TEMP/release-impact.commit"
           {
             cat docs/qa/release-impact.md
@@ -50,7 +53,9 @@ jobs:
             fi
             printf '\n<commit-message-data>\n'
             head -c 4000 "$RUNNER_TEMP/release-impact.commit"
-            printf '\n</commit-message-data>\n\n<diff-data>\n'
+            printf '\n</commit-message-data>\n\n<changed-files>\n'
+            git -c core.quotePath=false diff --no-ext-diff --no-color --name-status HEAD^..HEAD
+            printf '</changed-files>\n\n<diff-data>\n'
             head -c 60000 "$RUNNER_TEMP/release-impact.diff"
             printf '\n</diff-data>\n'
             if (( $(wc -c < "$RUNNER_TEMP/release-impact.diff") > 60000 )); then
@@ -58,6 +63,7 @@ jobs:
             fi
           } > "$RUNNER_TEMP/release-impact.prompt.md"
       - name: Run read-only impact assessment
+        id: droid
         shell: bash
         timeout-minutes: 7
         env:
@@ -72,8 +78,47 @@ jobs:
             --output-format text --file "$RUNNER_TEMP/release-impact.prompt.md" \
             > "$RUNNER_TEMP/release-impact-report.md" \
             2> "$RUNNER_TEMP/release-impact-error.txt"
-          [[ -s "$RUNNER_TEMP/release-impact-report.md" ]]
-          cat "$RUNNER_TEMP/release-impact-report.md" >> "$GITHUB_STEP_SUMMARY"
-      - name: Note assessment failure
-        if: failure()
-        run: printf '## Release impact assessment\nAssessment did not complete. No impact report is available.\n' >> "$GITHUB_STEP_SUMMARY"
+      - name: Check the report and record only checked fields
+        id: check
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          DROID_OUTCOME: ${{ steps.droid.outcome }}
+        run: |
+          node scripts/release-impact-check.mjs \
+            "$RUNNER_TEMP/release-impact-report.md" "$RUNNER_TEMP/release-impact.files" \
+            >> "$GITHUB_STEP_SUMMARY"
+
+  comment:
+    needs: assess
+    if: >-
+      always() && github.event_name == 'workflow_run' &&
+      needs.assess.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Post the checked fields on the merged pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          CHECKED: ${{ needs.assess.outputs.comment }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[a-f0-9]{40}$ ]]
+          pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" \
+            --jq "[.[] | select(.merged_at != null and .merge_commit_sha == \"$SHA\") | .number][0] // empty")"
+          if [[ ! "$pr" =~ ^[1-9][0-9]*$ ]]; then
+            printf 'No merged pull request for %s; no comment posted.\n' "$SHA" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          body="$CHECKED"
+          if [[ -z "$body" ]]; then
+            body=$'### Release Impact\n\nNo checked result: the run did not complete.'
+          fi
+          body+=$'\n\n'"[Workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+          gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments" -f body="$body" > /dev/null
+          printf 'Posted the checked fields on pull request #%s.\n' "$pr" >> "$GITHUB_STEP_SUMMARY"

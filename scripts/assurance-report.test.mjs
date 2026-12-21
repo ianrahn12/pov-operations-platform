@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { reportCases } from "./assurance-report.mjs";
+import {
+  assuranceOutcome,
+  reportCases,
+  runMetadata,
+} from "./assurance-report.mjs";
 
 const cases = [
   "reconciliation",
@@ -58,4 +62,73 @@ test("rejects paths and lines outside the reviewed evidence", () => {
     rows[0].citations = [citation];
     assert.equal(reportCases(encode(rows), inSnapshot), null);
   }
+});
+
+const withAttribution = (status) =>
+  cases.map((row) => (row.id === "attribution" ? { ...row, status } : row));
+
+test("labels broken-rule runs and fails one only when attribution is supported", () => {
+  for (const [status, result, failed] of [
+    ["finding", "caught", false],
+    ["insufficient evidence", "not caught", false],
+    ["supported", "missed", true],
+  ]) {
+    const outcome = assuranceOutcome({
+      canary: true,
+      exit: "0",
+      cases: withAttribution(status),
+    });
+    assert.equal(outcome.failed, failed);
+    assert.ok(outcome.summary.includes(`Broken-rule result: ${result}.`));
+  }
+});
+
+test("broken-rule runs never produce a pull request comment", () => {
+  for (const [exit, rows] of [
+    ["0", cases],
+    ["0", null],
+    ["1", null],
+  ])
+    assert.equal(
+      assuranceOutcome({ canary: true, exit, cases: rows }).comment,
+      null,
+    );
+});
+
+test("comments carry only the checked table or the reason there is none", () => {
+  const passed = assuranceOutcome({ canary: false, exit: "0", cases });
+  assert.equal(passed.failed, false);
+  assert.ok(
+    passed.comment.includes(
+      "| attribution | supported | `test/reporting.test.ts:291` |",
+    ),
+  );
+  assert.ok(!passed.comment.includes("Broken-rule"));
+  const rejected = assuranceOutcome({ canary: false, exit: "0", cases: null });
+  assert.equal(rejected.failed, true);
+  assert.match(rejected.comment, /Report rejected/);
+  assert.match(
+    assuranceOutcome({ canary: false, exit: "1", cases: null }).comment,
+    /did not complete successfully \(exit 1\)/,
+  );
+});
+
+test("allows a broken-rule run only from a manual trigger", () => {
+  const env = {
+    GITHUB_EVENT_NAME: "workflow_dispatch",
+    GITHUB_SHA: "a".repeat(40),
+    PASSED_TESTS: "119",
+    ASSURANCE_CLI_VERSION: "0.1.2",
+    ASSURANCE_DROID_EXIT: "0",
+  };
+  assert.equal(runMetadata(env).canary, false);
+  assert.equal(runMetadata({ ...env, ASSURANCE_CANARY: "true" }).canary, true);
+  assert.throws(() =>
+    runMetadata({
+      ...env,
+      GITHUB_EVENT_NAME: "push",
+      ASSURANCE_CANARY: "true",
+    }),
+  );
+  assert.throws(() => runMetadata({ ...env, ASSURANCE_CANARY: "yes" }));
 });

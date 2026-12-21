@@ -116,7 +116,7 @@ export async function start(
     }
   }
   const server = createServer(
-    createApp(database, undefined, workspace, demoAccess),
+    createApp(database, undefined, workspace, demoAccess, config.commit),
   );
   server.once("error", () => {
     fail(

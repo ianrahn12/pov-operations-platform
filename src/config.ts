@@ -20,6 +20,7 @@ type ServerConfig = {
   port: number;
   databasePath: string;
   hostedDemo?: HostedDemoConfig;
+  commit?: string;
 } & (
   | { sourceMode: "offline" }
   | {
@@ -129,11 +130,14 @@ export function loadServerConfig(
       platformMountPath,
     };
   }
+  // Railway sets this on GitHub deploys; only a full commit ID reaches the anonymous health check.
+  const commit = get("RAILWAY_GIT_COMMIT_SHA");
   const server = {
     host,
     port,
     databasePath,
     ...(hostedDemo ? { hostedDemo } : {}),
+    ...(commit && /^[a-f0-9]{40}$/.test(commit) ? { commit } : {}),
   };
   if (sourceMode === "offline") return { ...server, sourceMode };
 

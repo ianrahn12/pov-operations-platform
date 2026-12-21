@@ -42,7 +42,7 @@ Open `http://127.0.0.1:3000`. To rehearse on a fresh database, set `SOURCE_MODE=
 4. Return to **Solutions engineer**, open the same Lantern POV, record effort and close it. In **Reporting**, drill into the current inventory or closure metrics. On restart, select a view again to see the saved state.
 5. On a disposable database only, the administrator can confirm a local reset from **Settings**. It restores the fixed Offline baseline without contacting PurpleSuite.
 
-The Offline baseline is seeded once with anchor `2026-06-15`. The persona switcher is a simulation, not authentication. By default the app mounts the workspace only on a loopback listener and also checks the request hostname before granting workspace access. Explicit hosted demo mode adds shared sign-in before the persona switcher. **Service status** opens `/status`; `/healthz` returns `{"status":"ok"}` when the initialized database is readable, or `503` otherwise. Press Ctrl+C to stop the server.
+The Offline baseline is seeded once with anchor `2026-06-15`. The persona switcher is a simulation, not authentication. By default the app mounts the workspace only on a loopback listener and also checks the request hostname before granting workspace access. Explicit hosted demo mode adds shared sign-in before the persona switcher. **Service status** opens `/status`; `/healthz` returns `{"status":"ok"}` when the initialized database is readable, or `503` otherwise. When Railway provides a full commit ID in `RAILWAY_GIT_COMMIT_SHA`, the response also includes it as `commit`. Press Ctrl+C to stop the server.
 
 ## Server configuration
 
@@ -59,6 +59,7 @@ The Express process reads the project-root `.env` at startup. Existing process v
 | `DEMO_PASSWORD` | Hosted only: server-side shared access code of 32–256 characters, without NUL or newlines. Store as a service secret, never a client variable. |
 | `PERSISTENT_DATA_DIR` | Hosted only: absolute path to the mounted persistent volume, for example `/data`. |
 | `RAILWAY_VOLUME_MOUNT_PATH` | Hosted only: Railway-provided mount path; must resolve to the same directory as `PERSISTENT_DATA_DIR`. |
+| `RAILWAY_GIT_COMMIT_SHA` | Hosted only: set by Railway for GitHub deploys. A 40-character lowercase commit ID is reported by `/healthz` as `commit`; any other value is ignored. |
 | `PURPLESUITE_API_BASE_URL` | `https://marketplace.moveworks.com/api/purple-suite`, the verified HTTPS base. |
 | `PURPLESUITE_INSTANCE_ID` | The approved synthetic instance ID. Required only in hybrid mode. |
 | `PURPLESUITE_API_TOKEN` | The authorized read-only bearer token, without `Bearer `. Required only in hybrid mode. |
@@ -73,7 +74,7 @@ The default SQLite files and their sidecars are ignored by Git. Startup refuses 
 
 Hosted mode requires an explicit absolute `DB_PATH` inside the volume. Before opening SQLite, startup checks Linux mount metadata, rejects root/ephemeral or mismatched paths and symlink escapes, and writes, flushes, and removes a probe. A writable directory alone is not a verified volume. The configured volume directory and database parent must already exist. Offline and Hybrid databases must remain separate.
 
-The only anonymous hosted endpoint is status-only `/healthz`; `/sign-in` provides shared access without revealing configuration. UI, assets, JSON, and persona selection require a shared session. Sessions use secure, HTTP-only, same-site cookies, expire after eight hours, and are revoked on sign-out. Persona cookies are bound to their shared session, so they cannot restore access after sign-out. Failed logins do not echo the access code. A process-wide limit permits ten sign-in attempts per minute, including successful attempts; later attempts receive `429`. This can temporarily lock out all demonstration users.
+The only anonymous hosted endpoint is `/healthz`, which returns only status and the deployed commit ID; `/sign-in` provides shared access without revealing configuration. UI, assets, JSON, and persona selection require a shared session. Sessions use secure, HTTP-only, same-site cookies, expire after eight hours, and are revoked on sign-out. Persona cookies are bound to their shared session, so they cannot restore access after sign-out. Failed logins do not echo the access code. A process-wide limit permits ten sign-in attempts per minute, including successful attempts; later attempts receive `429`. This can temporarily lock out all demonstration users.
 
 This is a single-replica demonstration gate, not enterprise identity or per-user audit. Sessions and throttling are held in memory; restart invalidates all sessions. Do not run multiple replicas without replacing that state with a coordinated session store.
 

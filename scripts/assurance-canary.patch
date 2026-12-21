@@ -1,0 +1,16 @@
+diff --git a/src/domain/reporting-cohorts.ts b/src/domain/reporting-cohorts.ts
+index b70214e..8569468 100644
+--- a/src/domain/reporting-cohorts.ts
++++ b/src/domain/reporting-cohorts.ts
+@@ -210,9 +210,8 @@ export function buildReportCohorts(
+   const winsByOpportunity = new Map<string, Closed[]>();
+   for (const closure of allClosures.values()) {
+     const pov = povs.get(closure.povId);
+-    if (!pov || !scope.captured(closure.teamId, closure.accountableSeId))
+-      continue;
+-    const row = context(pov, closure.teamId, closure.accountableSeId);
++    if (!pov || !scope.captured(pov.teamId, pov.primeSeId)) continue;
++    const row = context(pov, pov.teamId, pov.primeSeId);
+     if (!row || !matches(row, filters)) continue;
+     const closed = {
+       ...row,

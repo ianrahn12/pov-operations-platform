@@ -30,6 +30,8 @@ jobs:
         run: npm run typecheck
       - name: Run offline tests
         run: npm test
+      - name: Test release and assurance scripts
+        run: node --test scripts/*.test.mjs
       - name: Build production assets
         run: npm run build
       - name: Lint source and tests

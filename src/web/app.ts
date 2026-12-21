@@ -15,6 +15,7 @@ export function createApp(
   ),
   workspace?: Workspace,
   demoAccess?: DemoAccess,
+  commit?: string,
 ): Express {
   const app = express();
   app.disable("x-powered-by");
@@ -22,9 +23,10 @@ export function createApp(
   app.get("/healthz", (_request, response) => {
     const ready = isDatabaseReady(database);
     response.set("Cache-Control", "no-store");
-    response
-      .status(ready ? 200 : 503)
-      .json({ status: ready ? "ok" : "unavailable" });
+    response.status(ready ? 200 : 503).json({
+      status: ready ? "ok" : "unavailable",
+      ...(commit ? { commit } : {}),
+    });
   });
   if (demoAccess) {
     app.set("trust proxy", 1);
