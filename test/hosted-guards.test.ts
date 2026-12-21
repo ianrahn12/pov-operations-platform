@@ -354,13 +354,19 @@ test("hosted sign-in HTML preserves the same-origin form submission without acce
 test("sign-in presentation loads anonymously without relaxing the hosted boundary", async (t) => {
   const { request } = await protectedApp(t);
   const page = await request("/sign-in");
+  assert.equal(page.status, 200);
   const html = await page.text();
   assert.match(
     html,
     /<title>Sign in \| Factory \| POV Operations Platform<\/title>/,
   );
   assert.match(html, /<link rel="stylesheet" href="\/sign-in.css">/);
-  assert.match(html, /<label for="access-code">Shared access code<\/label>/);
+  assert.match(
+    html,
+    /<p class="intro">Enter your access code to continue\.<\/p>/,
+  );
+  assert.match(html, /<label for="access-code">Access code<\/label>/);
+  assert.doesNotMatch(html, /shared access code/i);
   assert.match(
     html,
     /<input id="access-code" type="password" name="password" autocomplete="current-password" required maxlength="256">/,
@@ -418,7 +424,7 @@ test("hosted shared sign-in protects HTML, assets, all JSON and persona selectio
     const response = await request(path);
     assert.equal(response.status, 401, path);
     const text = await response.text();
-    assert.ok(text.includes("Shared access code"));
+    assert.ok(text.includes("Access code"));
     assert.doesNotMatch(text, /demo|fictional|persona/i);
     assert.doesNotMatch(text, /Switching views changes what you can see/);
     assert.ok(!text.includes(password));
