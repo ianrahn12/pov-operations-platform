@@ -752,7 +752,11 @@ test("maximum-length Unicode access codes fit the bounded form parser", async (t
 
 test("hosted server composition uses the configured guards with only a loopback test listener", async (t) => {
   const dir = directory(t, false);
-  const config = loadServerConfig(environment(dir), join(dir, "absent.env"));
+  const commit = "0123456789abcdef0123456789abcdef01234567";
+  const config = loadServerConfig(
+    { ...environment(dir), RAILWAY_GIT_COMMIT_SHA: commit },
+    join(dir, "absent.env"),
+  );
   const started = await start({
     config,
     readMounts: () => [dir],
@@ -777,6 +781,6 @@ test("hosted server composition uses the configured guards with only a loopback 
   );
   assert.equal(response.status, 401);
   const health = await fetch(`http://127.0.0.1:${address.port}/healthz`);
-  assert.deepEqual(await health.json(), { status: "ok" });
+  assert.deepEqual(await health.json(), { status: "ok", commit });
   assert.ok(readFileSync(join(dir, "offline.sqlite")).length > 0);
 });

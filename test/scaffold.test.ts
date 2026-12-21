@@ -41,7 +41,7 @@ test("opens the same SQLite database without resetting saved values", (t) => {
 const shell =
   '<!doctype html><title>Scaffold fixture</title><div id="root"></div>';
 
-async function serveScaffold(t: TestContext) {
+async function serveScaffold(t: TestContext, commit?: string) {
   const dir = mkdtempSync(join(tmpdir(), "pov-http-"));
   const client = join(dir, "client");
   mkdirSync(join(client, "assets"), { recursive: true });
@@ -49,7 +49,13 @@ async function serveScaffold(t: TestContext) {
   writeFileSync(join(client, "assets", "app.css"), "body { margin: 0; }");
 
   const database = openDatabase(join(dir, "pov.sqlite"));
-  const server = createApp(database, client).listen(0, "127.0.0.1");
+  const server = createApp(
+    database,
+    client,
+    undefined,
+    undefined,
+    commit,
+  ).listen(0, "127.0.0.1");
   t.after(async () => {
     if (server.listening) {
       await new Promise<void>((resolve, reject) => {
@@ -106,6 +112,21 @@ test("serves the client shell and assets without masking API or asset misses", a
   const health = await fetch(`${baseUrl}/healthz`);
   assert.equal(health.status, 200);
   assert.deepEqual(await health.json(), { status: "ok" });
+});
+
+test("health reports the configured deployed commit whether or not the database is ready", async (t) => {
+  const commit = "0123456789abcdef0123456789abcdef01234567";
+  const { database, baseUrl } = await serveScaffold(t, commit);
+  const healthy = await fetch(`${baseUrl}/healthz`);
+  assert.equal(healthy.status, 200);
+  assert.deepEqual(await healthy.json(), { status: "ok", commit });
+
+  database
+    .prepare("DELETE FROM app_metadata WHERE key = ?")
+    .run("initialized_at");
+  const unhealthy = await fetch(`${baseUrl}/healthz`);
+  assert.equal(unhealthy.status, 503);
+  assert.deepEqual(await unhealthy.json(), { status: "unavailable", commit });
 });
 
 test("reports persisted bootstrap metadata and database readiness over HTTP", async (t) => {

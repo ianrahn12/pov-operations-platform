@@ -4,6 +4,13 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      canary:
+        description: >-
+          Broken-rule test: Droid reviews a copy with scripts/assurance-canary.patch
+          applied. Tests still run on the real commit, and no pull request comment is posted.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -51,6 +58,9 @@ jobs:
     env:
       FACTORY_DROID_AUTO_UPDATE_ENABLED: 'false'
       FACTORY_DISABLE_KEYRING: 'true'
+      ASSURANCE_CANARY: ${{ github.event_name == 'workflow_dispatch' && inputs.canary && 'true' || 'false' }}
+    outputs:
+      comment: ${{ steps.report.outputs.comment }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -89,8 +99,44 @@ jobs:
           printf 'ASSURANCE_DROID_EXIT=%s\n' "$result" >> "$GITHUB_ENV"
           exit "$result"
       - name: Record only sanitized evidence
+        id: report
         if: ${{ always() && env.ASSURANCE_DROID_EXIT != '' }}
         shell: bash
         env:
           PASSED_TESTS: ${{ needs.deterministic.outputs.passed }}
         run: node scripts/assurance-report.mjs >> "$GITHUB_STEP_SUMMARY"
+
+  comment:
+    needs: [deterministic, assurance]
+    if: >-
+      always() && github.event_name == 'push' &&
+      github.repository == 'ianrahn12/pov-operations-platform' &&
+      github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Post the checked result on the merged pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          CHECKED: ${{ needs.assurance.outputs.comment }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[a-f0-9]{40}$ ]]
+          pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" \
+            --jq "[.[] | select(.merged_at != null and .merge_commit_sha == \"$SHA\") | .number][0] // empty")"
+          if [[ ! "$pr" =~ ^[1-9][0-9]*$ ]]; then
+            printf 'No merged pull request for %s; no comment posted.\n' "$SHA" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          body="$CHECKED"
+          if [[ -z "$body" ]]; then
+            body=$'### Business Logic Assurance\n\nNo checked result: the run did not complete.'
+          fi
+          body+=$'\n\n'"[Workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+          gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments" -f body="$body" > /dev/null
+          printf 'Posted the checked result on pull request #%s.\n' "$pr" >> "$GITHUB_STEP_SUMMARY"

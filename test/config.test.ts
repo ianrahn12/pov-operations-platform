@@ -35,6 +35,26 @@ test("defaults to offline, ignores PurpleSuite values and preserves the scaffold
   assert.equal("purpleSuite" in config, false);
 });
 
+test("keeps only a full lowercase Railway commit ID for the health check", (t) => {
+  const absent = join(temporaryDirectory(t), "absent.env");
+  const commit = "0123456789abcdef0123456789abcdef01234567";
+  assert.equal(
+    loadServerConfig({ RAILWAY_GIT_COMMIT_SHA: commit }, absent).commit,
+    commit,
+  );
+  for (const value of [
+    "",
+    "0123456",
+    commit.toUpperCase(),
+    `${commit}0`,
+    `${commit}\n`,
+  ])
+    assert.equal(
+      loadServerConfig({ RAILWAY_GIT_COMMIT_SHA: value }, absent).commit,
+      undefined,
+    );
+});
+
 test("loads a local dotenv file at runtime and gives injected server variables priority", (t) => {
   const local = join(temporaryDirectory(t), ".env");
   writeFileSync(
