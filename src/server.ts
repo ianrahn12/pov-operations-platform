@@ -67,7 +67,10 @@ export async function start(
 
   let workspace: Workspace | undefined;
   const demoAccess = config.hostedDemo
-    ? createDemoAccess(config.hostedDemo)
+    ? createDemoAccess(config.hostedDemo, {
+        onSignIn: (request, response, scope) =>
+          workspace?.sessions.startExecutive(request, response, scope) ?? false,
+      })
     : undefined;
   const loopbackHosts = ["127.0.0.1", "::1", "[::1]", "localhost"];
   if (demoAccess || loopbackHosts.includes(config.host.toLowerCase())) {

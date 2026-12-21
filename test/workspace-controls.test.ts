@@ -8,6 +8,38 @@ import {
 } from "../client/src/report-filter-options.ts";
 import { filterWorkspaceRows } from "../client/src/workspace-filters.ts";
 import type { RegistryRow } from "../src/contracts/registry.ts";
+import {
+  sourceNames,
+  requiredSourceLabels,
+  sourceStatusMessage,
+} from "../src/contracts/source-workspace.ts";
+
+test("owned source labels and retained status messages shorten without rewriting source content", () => {
+  assert.equal(sourceNames.purple_crm, "CRM");
+  assert.equal(sourceNames.purple_pages, "Pages");
+  assert.deepEqual(Object.keys(sourceNames), [
+    "purple_crm",
+    "purple_pages",
+    "eval_instances",
+    "labs",
+  ]);
+  assert.equal(requiredSourceLabels.plan, "A Pages plan is not linked.");
+  assert.equal(
+    sourceStatusMessage(
+      "Sync Purple CRM successfully before importing dependent records.",
+    ),
+    "Sync CRM successfully before importing dependent records.",
+  );
+  assert.equal(
+    sourceStatusMessage(
+      "The latest Purple CRM refresh failed. Retained records are last known.",
+    ),
+    "The latest CRM refresh failed. Retained records are last known.",
+  );
+  const sourceContent =
+    "Customer compares Purple CRM and Purple Pages in its criteria.";
+  assert.equal(sourceStatusMessage(sourceContent), sourceContent);
+});
 
 const primary: RegistryRow = {
   id: "opportunity-a",
