@@ -350,6 +350,7 @@ export function createRegistry(
         valueCents,
         outcome,
         closedOn,
+        forecastCloseOn,
         ae,
       } = pov;
       const full = access === "full";
@@ -377,7 +378,9 @@ export function createRegistry(
           risks,
           meaningfulUpdatedAt,
         },
-        commercial: full ? { stage, valueCents, outcome, closedOn, ae } : null,
+        commercial: full
+          ? { stage, valueCents, outcome, closedOn, forecastCloseOn, ae }
+          : null,
         contributors: store.contributorDetails(id),
         canRevokeContributors: canRevokePovParticipation(actor, accessSubject),
         activity: full
