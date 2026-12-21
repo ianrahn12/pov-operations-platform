@@ -1,79 +1,72 @@
-# POV operations platform: review README
+# POV Operations Platform: review README
+
+A five-minute pre-read for the Part 3 review.
+
+**What I'd most like your read on:** whether this makes clear which decisions I owned, how I used Droid, and how I verified what shipped. Trying the app and opening the links are optional.
+
+## Why I built it
+
+POV work is spread across CRM opportunities, evaluation plans, provisioning records and day-to-day tracking. That makes it hard for SE leaders to see who owns each POV, how much effort it takes, whether it is meeting its success criteria, and where the risks are.
+
+The POV Operations Platform gives every POV one home. SEs run the plan and record their effort, managers see staffing and team workload, and executives get reports where every number opens the records behind it. Technical success and commercial outcome stay separate: a successful evaluation is not automatically a won deal.
+
+These are intended benefits, not measured results. The app runs on synthetic demo data and hasn't been piloted.
+
+## Try it (optional, about two minutes)
+
+- **App:** <https://pov-operations-platform-production.up.railway.app>. Sign in with the access code I share separately. Reporting opens in the Executive view.
+- **Deployed version:** the [health check](https://pov-operations-platform-production.up.railway.app/healthz) shows which commit is live. On 21 Dec 2026 it showed `0319c79`, then the latest commit on main. Later merges show later commits.
+- **One thing to check:** click the **Active POVs at risk** card. It shows "N of M". The list it opens has the same M active POVs, with N marked **At risk**, because the card and the list come from the same query. Then open an at-risk POV to see its owner and team, success criteria, dated effort and activity.
+- **Please don't** run a sync or link or apply a plan. The demo data is shared, and both change it.
+- **With more time:** use **View as** to switch to an SE (their own workspace), a Manager (team workload and staffing) or an Administrator (each data source's status and freshness under **Integrations**).
+
+GitHub links need read access to the private repository. No Factory account or Workstream access is needed.
 
 ## Evidence
 
-| Part 3 area | One-line claim | Click to validate |
+| Area | Claim | Links |
 | --- | --- | --- |
-| What I built | A POV operations workspace for SEs, managers and executives, connecting execution to reporting. | [Business requirements](<../POV_Operations_Business_Requirements (1).md>), [application PR #12](https://github.com/ianrahn12/pov-operations-platform/pull/12) |
-| Plan | The business problem became a modular design, source-authority rules and a phased delivery plan. | [Technical plan](technical-plan.md), [plan workspace contract](plan-workspace-contract.md) |
-| Build and ship | Code/tests and merged PRs are delivered; the hosted app responds and its health check reports the deployed commit. | [Code and tests](https://github.com/ianrahn12/pov-operations-platform/tree/df6df072a20cd9fcc46db8a8dd59b90e5a10984e), [main CI](https://github.com/ianrahn12/pov-operations-platform/actions/runs/50724025277), [merged PR #17](https://github.com/ianrahn12/pov-operations-platform/pull/17), [live health](https://pov-operations-platform-production.up.railway.app/healthz), [hosted evidence](evidence/hosted-and-headless.md) |
-| Agent Readiness | Official Level 3 results improved from 31/74 to 34/74, supporting clearer ownership and reproducible changes. | [Reports and comparison](evidence/readiness-comparison.md), [guardrails PR #15](https://github.com/ianrahn12/pov-operations-platform/pull/15) |
-| Droid code review | Local Droid review found and rechecked fixes; GitHub Droid PR reviews reported no findings. | [Local findings/fixes](evidence/local-review-and-workstreams.md), [actual PR review](https://github.com/ianrahn12/pov-operations-platform/pull/12#issuecomment-7893867828) |
-| Workstreams | Foundation, sources, workspace, reporting, QA/review and branding roles delivered an integrated goal. | [Roles and completed work](evidence/local-review-and-workstreams.md), [integration PR #12](https://github.com/ianrahn12/pov-operations-platform/pull/12), [branding PR #13](https://github.com/ianrahn12/pov-operations-platform/pull/13) |
-| Headless Droid | `droid exec` produced a successful unattended release-impact assessment after main CI, with no person in that run. | [Automatic run](https://github.com/ianrahn12/pov-operations-platform/actions/runs/50676591398), [workflow](../.github/workflows/release-impact.yml), [preserved output and limits](evidence/hosted-and-headless.md) |
-
-GitHub links require read access to the private repository. No Factory dashboard or private Workstream access is needed for this packet.
-
-## Purpose: why I built it
-
-POV work spans CRM opportunities, evaluation plans, provisioning records and day-to-day work tracking. Fragmentation makes it hard for SE leadership to see accountability, effort, success criteria and risks.
-
-I built the platform around the engagement itself. Solutions engineers (SEs) need an execution workspace; managers need staffing and workload visibility; executives need consistent measures traceable to records. Technical success and commercial outcomes remain separate: a successful evaluation is not automatically a won opportunity.
-
-## Where to test
-
-[https://pov-operations-platform-production.up.railway.app](https://pov-operations-platform-production.up.railway.app)
-
-**Password shared separately.**
-
-## How to demo
-
-1. Sign in with the **Access code** and open Executive **Reporting**.
-2. Follow a metric into its records and try the filters.
-3. Switch to **SE**; inspect a POV's plan, success criteria, staffing, contributors and effort.
-4. Switch to **Manager** for team workload and staffing.
-5. Switch to **Administrator** to inspect Integrations status, freshness and issues. Sync is optional and requires administrator privileges; status inspection is sufficient.
-
-## What is built
-
-- Personal/team workspaces, search and filters, Primary SE/Contributor views, and eligible SE registration of distinct engagements.
-- Traditional and Lab-based execution, scope, criteria, progress, risks and next steps. Explicit Pages plan link/apply protects local edits.
-- One accountable primary SE, responsible team, ServiceNow SE and additional contributors, with staffing history and daily own-effort entries.
-- Configurable risk rules, in-app alerts, activity history and technical closure evidence with preserved attribution.
-- Workload, health, effort, closure and commercial reporting with filtered drill-downs. Every POV includes Moveworks and may include approved ServiceNow products.
-
-Recent merged refinements include [Executive default/reporting presentation](https://github.com/ianrahn12/pov-operations-platform/pull/14), [Access code wording](https://github.com/ianrahn12/pov-operations-platform/pull/16) and [forecast close dates for pending CRM deals](https://github.com/ianrahn12/pov-operations-platform/pull/17). Closed deals retain their actual close-date display.
-
-## Architecture and integration boundaries
-
-A React client talks to a Node/Express server owning authorization, business rules and reporting definitions. SQLite stores execution records and accepted source snapshots. Railway hosts client/server together with persistent storage.
-
-**Real integrations:** Hybrid mode reads the live Purple CRM and Purple Pages APIs using approved synthetic datasets. CRM owns accounts, opportunities and commercial facts; Pages owns source plans/criteria. Administrator-triggered manual pulls update cached snapshots, not streaming data. Failed refreshes preserve accepted data and show stale/error status. App edits write locally, not to PurpleSuite.
-
-**Simulated:** Eval Instances/Labs are operational feeds, not real ServiceNow or Moveworks provisioning. Staffing and selectable users are fictional. Shared access and the user view selector are demo identity, not SSO. Offline fixtures make no PurpleSuite calls.
+| What I built | A POV workspace for SEs, managers and executives that ties the work to the reporting. | [Business requirements](https://github.com/ianrahn12/pov-operations-platform/blob/main/POV_Operations_Business_Requirements%20%281%29.md), [application PR #12](https://github.com/ianrahn12/pov-operations-platform/pull/12) |
+| Plan | The business problem became a modular design, rules for which source owns which data, and a phased delivery plan. | [Technical plan](https://github.com/ianrahn12/pov-operations-platform/blob/main/docs/technical-plan.md), [plan workspace contract](https://github.com/ianrahn12/pov-operations-platform/blob/main/docs/plan-workspace-contract.md) |
+| Build and ship | The code and tests are on main, main CI passed, and the hosted app shows which commit is live. | [Code at 0319c79](https://github.com/ianrahn12/pov-operations-platform/tree/0319c7950fae0ab20b93c8d586dc0711269beb34), [main CI, 21 Dec 2026](https://github.com/ianrahn12/pov-operations-platform/actions/runs/50870063871), [live health](https://pov-operations-platform-production.up.railway.app/healthz), [hosted evidence](https://github.com/ianrahn12/pov-operations-platform/blob/main/docs/evidence/hosted-and-headless.md) |
+| Agent Readiness | Formal reports rose from 22 to 34 passing criteria, ending at Level 3 (Standardized). This measures how ready the repo is for agents, not app quality. | [22 → 27](https://github.com/ianrahn12/pov-operations-platform/blob/main/docs/factory-readiness-summary.md), [31 → 34](https://github.com/ianrahn12/pov-operations-platform/blob/main/docs/evidence/readiness-comparison.md), [guardrails PR #15](https://github.com/ianrahn12/pov-operations-platform/pull/15) |
+| Code review | A separate Droid reviewer found 11 issues in the sync upgrade before it merged. All were fixed before merge and rechecked, and Droid's PR review then found no issues. | [Findings and fixes](https://github.com/ianrahn12/pov-operations-platform/blob/main/docs/evidence/local-review-and-workstreams.md), [PR #12 review](https://github.com/ianrahn12/pov-operations-platform/pull/12#issuecomment-7893867828) |
+| Workstreams | Workstream lanes for foundation, sources, workspace, reporting, QA, review and branding delivered one integrated goal. | [Lanes and completed work](https://github.com/ianrahn12/pov-operations-platform/blob/main/docs/evidence/local-review-and-workstreams.md), [integration PR #12](https://github.com/ianrahn12/pov-operations-platform/pull/12), [branding PR #13](https://github.com/ianrahn12/pov-operations-platform/pull/13) |
+| Droid in CI | After each merge to main, two read-only `droid exec` agents assess the change with no person in the run. One rates release impact; the other checks five business rules against the code and tests. Both are advisory. | [Release Impact: routine](https://github.com/ianrahn12/pov-operations-platform/actions/runs/50870310836), [Business Logic Assurance: 5 of 5 supported](https://github.com/ianrahn12/pov-operations-platform/actions/runs/50870063883), workflows: [release impact](https://github.com/ianrahn12/pov-operations-platform/blob/main/.github/workflows/release-impact.yml), [business logic](https://github.com/ianrahn12/pov-operations-platform/blob/main/.github/workflows/business-logic-assurance.yml) |
 
 ## How I built it with Factory
 
-Factory Workstreams divided concrete work: foundation established contracts/storage/policy; source reconciliation built readers, snapshots and conflict handling; registry/workspace delivered registration, staffing, effort and closure; reporting linked metrics to records; QA exercised fixtures and HTTP/browser flows; independent review traced defects and rechecked fixes; branding refined sign-in and presentation.
+I wrote the brief and made the calls; Droid did most of the work at each stage.
 
-The orchestrator coordinated scope, contracts, integration and approvals. I made product decisions and merged approved changes. Hosted changes required explicit approval. Local review corrections included current-feed updates, safe startup/reset, stable alert identity and plan replay, detailed in the linked evidence.
+- **Plan:** Spec Mode turned my brief into the design, a phased plan and the agent rules. I settled the open questions and approved the plan.
+- **Build:** a Factory Workstream built the foundation first, then the registry and reporting work in parallel lanes. I approved hosted changes and every merge.
+- **Test:** CI runs on every PR. Droid also tested the hosted app in a real browser and found a sign-in failure and numbered plan headings that the automated tests had missed. Both were fixed with new tests ([PR #7](https://github.com/ianrahn12/pov-operations-platform/pull/7), [PR #6](https://github.com/ianrahn12/pov-operations-platform/pull/6)).
+- **Review:** a reviewer agent that didn't write the code found the most serious defect: after its first run, the Eval sync dropped new requests and updates, so reports would have run on stale data. It was fixed before merge.
+- **Deploy and assess:** merges to main deploy to Railway, and the two `droid exec` agents assess each one.
 
-The headless workflow runs read-only `droid exec` after successful main CI to identify change impact and follow-up checks. The linked substantive run completed unattended, without manual dispatch or rerun. Its judgments are advisory, not certification.
+**My product calls:** one accountable SE per POV; count POVs, not environments; count commercial value once per opportunity; let CRM, Pages and the app each own their own data; one sync button that's safe to rerun; and permissions enforced on the server.
 
-## Key decisions and success measures
+## Architecture and data boundaries
 
-Count engagements, not environments; deduplicate commercial value by opportunity. Keep CRM, Pages and local execution authority separate. Enforce permissions on the server, preserve accepted data/manual edits, and expand infrastructure only when justified.
+A React client talks to a Node and Express server that owns permissions, business rules and report definitions. SQLite stores the work records and accepted source snapshots. Railway hosts both as one service with persistent storage.
 
-Proposed success measures, not achieved results: clear plans/criteria, complete ownership/execution records, useful workload/effort visibility, timely risk intervention/closure and evidence-backed technical outcomes. SE leadership should agree targets before a pilot.
+- **Real, read-only:** Hybrid mode reads the live Purple CRM API (accounts, opportunities and commercial facts) and Purple Pages API (POV plans and success criteria), using approved synthetic datasets. An administrator starts each pull. If a refresh fails, the app keeps the last accepted data and shows a stale or error status. Edits stay in the app and are never written back to PurpleSuite.
+- **Simulated:** Eval Instances and Labs are simulated feeds, not real ServiceNow or Moveworks provisioning. The people are fictional. The access code and **View as** are a demo sign-in, not single sign-on.
 
-## Readiness and limitations
+## Limits
 
-Official Agent Readiness remained **Level 3, Standardized**, improving to **34/74 (45.9%)**, with 10 skipped, on merged main fe620e4. CODEOWNERS and intake/review templates added three passing criteria. This measures development readiness, not enterprise acceptance.
+- New CRM opportunities need an administrator staffing-mapping script before an SE can register them. Some owners can't be selected, and closed records limit title edits.
+- There are no measured results yet. SE leadership should agree success targets before a pilot.
+- Agent Readiness measures development practices, not security, correctness or production readiness. The `droid exec` results are advisory, not certification.
 
-Latest main CI passed; PR #17 records 119 passing tests but no browser check. Public health responds and reports the deployed commit. Business Logic Assurance [rated all five rule areas supported on 71eede1](https://github.com/ianrahn12/pov-operations-platform/actions/runs/50729770700), but its validator rejected 6 of its 15 normal reports and all three broken-rule test reports, so it has not yet shown that it catches a broken rule. See [hosted and headless evidence](evidence/hosted-and-headless.md#business-logic-assurance).
+## What I'd do next: Phase 2 (proposed)
 
-New CRM opportunities need an administrator staffing-mapping script before SE registration. Some owners are not selectable; closed-record guards limit title edits.
+These are proposals from the [technical plan](https://github.com/ianrahn12/pov-operations-platform/blob/main/docs/technical-plan.md#phase-2-production-hardening-post-mvp), not built and not commitments. Each group has a gate to pass before live rollout.
 
-## Proposed Phase 2
+1. **Trusted access and data protection:** single sign-on and real roles, a managed secret store, and data classification and retention. Gate: sign-on, expiry and cross-team denials tested; a staging credential rotated and revoked.
+2. **Reliability, backups and tested recovery:** connectors added one source at a time with retries, backups with point-in-time recovery, and managed Postgres before running more than one server. Gate: a restore drill meets recovery targets, and failed syncs replay cleanly in staging.
+3. **Monitoring and controlled releases:** alerts for stale syncs with owners and runbooks, separate staging and production, and gated promotions and connectors. Gate: a simulated stale sync raises an alert, and a release and rollback are rehearsed.
 
-Not implemented or a delivery commitment: real SSO/identity-backed roles; staffing/owner/title workflow improvements; reliable integrations and approved provisioning adapters; secrets, audit and data protection; observability, backups and tested recovery; and formal security/business acceptance before controlled production rollout.
+## What I learned
+
+I'd start with one SE workflow and make it work end to end (register a POV, apply its plan, track the work, record the outcome) before expanding into reporting and automation, because reporting is only as good as the records behind it. I'd also build in two checks from the start: live testing found what the automated tests missed, and a separate review caught the most serious defects.
