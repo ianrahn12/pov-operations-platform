@@ -536,6 +536,7 @@ test("contributors have revocable evaluation access and only their own dated eff
     assert.deepEqual(field, []);
   assert.equal(participant.staffing, null);
   assert.equal(participant.executionEditor, null);
+  assert.equal(participant.healthReasons, null);
   const mine = await request<OperationsWorkspace>("/workspaces/my", 200);
   assert.deepEqual(mine.owned, []);
   assert.deepEqual(
@@ -787,6 +788,13 @@ test("execution stays separate from provisioning and notification occurrences fo
   );
   assert.equal(started.row.lifecycle, "active");
   assert.equal(started.row.health, "at_risk");
+  assert.deepEqual(started.healthReasons, [
+    { ruleId: "due_soon", reason: "Target completion is 2026-06-19." },
+    {
+      ruleId: "missing_criteria",
+      reason: "Document success criteria for the active evaluation.",
+    },
+  ]);
   assert.equal(started.row.reconciliation, "incomplete");
   assert.deepEqual(started.environments, []);
   assert.equal(
@@ -796,6 +804,12 @@ test("execution stays separate from provisioning and notification occurrences fo
   await request(`${route}/risk`, 200, "PUT", {
     reason: "Fictional sponsor escalation",
   });
+  assert.ok(
+    (await request<PovDetail>(route, 200)).healthReasons?.some(
+      ({ ruleId, reason }) =>
+        ruleId === "manual_risk" && reason === "Fictional sponsor escalation",
+    ),
+  );
   await select("fixture-manager");
   const manual = (await alerts()).find(
     ({ reason }) => reason === "Fictional sponsor escalation",
@@ -854,4 +868,31 @@ test("execution stays separate from provisioning and notification occurrences fo
       .filter(({ reason }) => reason.startsWith("Target completion"))
       .every(({ resolvedAt }) => resolvedAt),
   );
+});
+
+test("detail health explanations retain stored escalation but exclude hygiene and closed execution", async (t) => {
+  const { db, request, select } = await start(t);
+  db().exec(
+    "UPDATE povs SET lifecycle='active', actual_start_on='2026-06-01', target_completion_on='2026-06-14', manual_risk_reason='Fictional recovery plan', manual_risk_by_id='fixture-manager', manual_risk_at='2026-06-12T00:00:00.000Z' WHERE id='fixture-pov-lantern'; UPDATE risk_rules SET enabled=0 WHERE id='manual_risk'",
+  );
+  await select("fixture-executive");
+  const detail = await request<PovDetail>(route, 200);
+  assert.equal(detail.row.health, "at_risk");
+  assert.ok(
+    detail.healthReasons?.some(
+      ({ ruleId, reason }) =>
+        ruleId === "manual_risk" && reason === "Fictional recovery plan",
+    ),
+  );
+  assert.ok(detail.healthReasons?.some(({ ruleId }) => ruleId === "overdue"));
+  assert.ok(
+    detail.healthReasons?.every(
+      ({ ruleId }) =>
+        !["missing_source", "commercial_followup"].includes(ruleId),
+    ),
+  );
+  db().exec(
+    "BEGIN; UPDATE povs SET lifecycle='closed' WHERE id='fixture-pov-lantern'; INSERT INTO pov_closures(pov_id, outcome, completed_on, rationale, recorded_at, recorded_by_id, accountable_se_id, team_id, actual_start_on) SELECT id, 'cancelled', '2026-06-13', 'Fictional cancellation', '2026-06-13T00:00:00.000Z', 'fixture-manager', prime_se_id, team_id, actual_start_on FROM povs WHERE id='fixture-pov-lantern'; COMMIT",
+  );
+  assert.deepEqual((await request<PovDetail>(route, 200)).healthReasons, []);
 });

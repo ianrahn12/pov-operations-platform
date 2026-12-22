@@ -15,6 +15,7 @@ import { openDatabase } from "../src/db/database.ts";
 import { fixturePersonaDirectory } from "../src/db/fixture-seed.ts";
 import { registryStore } from "../src/db/registry-store.ts";
 import { reportingStore } from "../src/db/reporting-store.ts";
+import { writeTransaction } from "../src/db/transactions.ts";
 import { calendarDays } from "../src/domain/reporting-cohorts.ts";
 import { createPersonaSessions } from "../src/web/persona-session.ts";
 import { reportingRouter } from "../src/web/reporting.ts";
@@ -373,6 +374,66 @@ test("effort correction preserves captured scope, entry IDs and non-additive pro
   assert.deepEqual(ids(scoped), ["report-effort-collab"]);
   assert.ok(!JSON.stringify(scoped).includes("fixture-pov-lantern"));
   assert.equal((await request("/api/povs/fixture-pov-lantern")).status, 404);
+});
+
+test("leadership attention shares the active risk cohort, filters and full-view authorization", async (t) => {
+  const { report, select } = await reportingHttp(t);
+  await select("fixture-executive");
+  const view = await report("from=2030-01-01&metric=at_risk");
+  const riskRows = rows(view).filter(
+    (row) => row.kind === "pov" && row.atRisk === true,
+  );
+  assert.deepEqual(
+    view.attention.map(({ id }) => id),
+    riskRows.map(({ id }) => id),
+  );
+  assert.deepEqual(view.attention, [
+    {
+      id: "report-active-a1",
+      name: "report-active-a1",
+      account: "Fictional Report Account",
+      se: "Riley Finch",
+      team: "Moveworks",
+    },
+  ]);
+  assert.equal(metric(view, "at_risk").numerator, view.attention.length);
+  assert.deepEqual((await report(`team=${observatory}`)).attention, []);
+  assert.deepEqual((await report("type=labs")).attention, []);
+  await select("fixture-manager");
+  assert.deepEqual((await report("")).attention, view.attention);
+  await select(observatoryManager);
+  assert.deepEqual((await report("")).attention, []);
+  await select(collaborator);
+  assert.deepEqual((await report("")).attention, []);
+});
+
+test("leadership attention is bounded, deterministic and excludes closed, planned and On Hold inventory", async (t) => {
+  const { db } = await reportingHttp(t);
+  writeTransaction(db, () => {
+    for (let i = 0; i < 6; i++) {
+      db.prepare(
+        "INSERT INTO povs(id, opportunity_id, name, type, lifecycle, prime_se_id, team_id, created_at, updated_at) VALUES (?, 'report-opp-active-a', ?, 'traditional', 'active', ?, ?, '2026-06-15T00:00:00.000Z', '2026-06-15T00:00:00.000Z')",
+      ).run(`attention-${i}`, `Attention ${i}`, riley, dispatch);
+      db.prepare(
+        "INSERT INTO pov_products(pov_id, product_id) VALUES (?, 'moveworks')",
+      ).run(`attention-${i}`);
+    }
+  });
+  const reporting = createReporting(reportingStore(db), () => () => ({
+    atRisk: true,
+    complete: true,
+    reconciliation: "complete",
+  }));
+  const view = reporting.query(
+    { id: "fixture-executive", role: "executive", managedTeamIds: [] },
+    { group: "team", filters: {} },
+  );
+  assert.ok(view);
+  assert.equal(metric(view, "at_risk").numerator, 9);
+  assert.deepEqual(
+    view.attention.map(({ id }) => id),
+    ["attention-0", "attention-1", "attention-2", "attention-3", "attention-4"],
+  );
 });
 
 test("calendar-day intervals reject rollover and negatives without losing same-day closure", () => {

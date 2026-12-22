@@ -130,6 +130,13 @@ export type ReportBreakdown = {
   metrics: ReportMetric[];
 };
 export type ReportResponse = {
+  attention: {
+    id: string;
+    name: string;
+    account: string;
+    se: string | null;
+    team: string | null;
+  }[];
   filters: ReportFilters;
   choices: ReportChoices;
   metrics: ReportMetric[];

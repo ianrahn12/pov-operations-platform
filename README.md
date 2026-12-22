@@ -4,6 +4,10 @@ The loopback workspace combines a scoped POV registry, staffing, effort, notific
 
 ## Workspace controls
 
+The default landing page follows the selected view: Executive opens Reporting, SE manager opens Team workspace, Solutions engineer opens My workspace, and Administrator opens Integrations. Existing authorized deep links and the `/povs` alias remain available. Shared sign-in starts in the Executive report; changing views opens that role's landing page.
+
+Reporting leads with known active opportunity value, active POVs, active risk and decided technical win rate. The cards retain the existing metric definitions and drill-downs, show cohort counts, and pair abbreviated currency with exact values. The leadership attention list shows up to five active, at-risk POVs from the same scoped and filtered current cohort, ordered by evaluation name. It does not apply historical date bounds to the current snapshot. POV headers show lifecycle separately from health, current accountability, authorized CRM facts, target dates and server-evaluated execution signals. Shared health/lifecycle badges and UTC date, USD currency, number and percentage formats keep registry, reporting and detail displays consistent.
+
 **My workspace** (`/my-workspace`) lists all POVs in the selected view's authorized scope. Narrow it to **Primary SE** or **Contributor**, combine search/lifecycle/type/health filters, and review personal effort and notifications on the same page. `/povs` remains a compatible entry point with the same query filters; POV detail and API URLs are unchanged. Managers and executives retain **Team workspace**.
 
 The bottom **Register a POV** form starts collapsed and uses eligible existing opportunities. Detail pages group the existing execution, people, effort, source and closure controls without expanding permissions. People choices and additional contributors show their own team metadata, separately from the POV's responsible team. Null practice is omitted; practice identical to the person's team is not repeated. CRM commercial facts remain read-only.
