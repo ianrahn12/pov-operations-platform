@@ -484,10 +484,11 @@ export function WorkspaceApp() {
   const persona = session.value?.persona;
   const path = window.location.pathname.replace(/\/$/, "");
   const route = path.toLowerCase();
+  const search = window.location.search;
   useEffect(() => {
-    const destination = persona && entryDestination(path, persona.role);
+    const destination = persona && entryDestination(path, search, persona.role);
     if (destination) window.location.replace(destination);
-  }, [path, persona]);
+  }, [path, search, persona]);
   function page() {
     if (route === "/integrations" || route === "/settings") {
       if (!session.value?.capabilities.administration)
@@ -628,7 +629,7 @@ export function WorkspaceApp() {
       <Loaded state={session}>
         {({ persona }) =>
           persona ? (
-            entryDestination(path, persona.role) ? (
+            entryDestination(path, search, persona.role) ? (
               <p role="status">Opening your workspace…</p>
             ) : (
               page()

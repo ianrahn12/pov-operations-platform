@@ -15,8 +15,9 @@ test("each role enters its workspace from root without intercepting deep links",
     admin: "/integrations",
   })) {
     assert.equal(roleLandingPath(role as PersonaRole), expected);
-    assert.equal(entryDestination("/", role as PersonaRole), expected);
-    assert.equal(entryDestination("", role as PersonaRole), expected);
+    assert.equal(entryDestination("/", "", role as PersonaRole), expected);
+    assert.equal(entryDestination("", "", role as PersonaRole), expected);
+    assert.equal(entryDestination("", "?", role as PersonaRole), expected);
     for (const path of [
       "/povs/opaque%3Aid",
       "/povs",
@@ -27,7 +28,20 @@ test("each role enters its workspace from root without intercepting deep links",
       "/settings",
       "/notifications",
     ]) {
-      assert.equal(entryDestination(path, role as PersonaRole), null);
+      assert.equal(entryDestination(path, "", role as PersonaRole), null);
+    }
+  }
+});
+
+test("filtered root links keep their query instead of taking the role default", () => {
+  for (const role of ["executive", "manager", "se", "admin"] as const) {
+    for (const search of [
+      "?health=at_risk",
+      "?lifecycle=active&type=traditional",
+      "?q=Lantern",
+    ]) {
+      assert.equal(entryDestination("/", search, role), null);
+      assert.equal(entryDestination("", search, role), null);
     }
   }
 });
