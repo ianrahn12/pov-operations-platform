@@ -62,9 +62,9 @@ The Express process reads the project-root `.env` at startup. Existing process v
 | `RAILWAY_GIT_COMMIT_SHA` | Hosted only: set by Railway for GitHub deploys. A 40-character lowercase commit ID is reported by `/healthz` as `commit`; any other value is ignored. |
 | `PURPLESUITE_API_BASE_URL` | `https://marketplace.moveworks.com/api/purple-suite`, the verified HTTPS base. |
 | `PURPLESUITE_INSTANCE_ID` | The approved synthetic instance ID. Required only in hybrid mode. |
-| `PURPLESUITE_API_TOKEN` | The authorized read-only bearer token, without `Bearer `. Required only in hybrid mode. |
+| `PURPLESUITE_API_TOKEN` | The authorized bearer token, without `Bearer `. It can read and write; the app only sends GET requests. Required only in hybrid mode. |
 
-Offline mode needs no `.env`. Keep `SOURCE_MODE=offline` until read-only access and live testing are approved. Explicit Hybrid mode uses a separate database, never falls back to fixtures, and only reads PurpleSuite after an administrator triggers the corresponding sync. Startup checks configuration format, not provider access or token scope. Fresh Hybrid POV registration also needs approved staffing mappings for the accepted CRM opportunity IDs; it does not use Offline fixture mappings. Never put credentials in chat, shell commands, `.env.example`, `VITE_*` variables, or CI.
+Offline mode needs no `.env`. Keep `SOURCE_MODE=offline` until live testing is approved. Explicit Hybrid mode uses a separate database, never falls back to fixtures, and only reads PurpleSuite after an administrator triggers the corresponding sync. Startup checks configuration format, not provider access or token scope. Fresh Hybrid POV registration also needs approved staffing mappings for the accepted CRM opportunity IDs; it does not use Offline fixture mappings. Never put credentials in chat, shell commands, `.env.example`, `VITE_*` variables, or CI.
 
 Vite does not load dotenv files or expose custom environment variables to the client. The npm build, client dev, and automated test commands remove PurpleSuite and hosted access variables before starting their tools. Tests force offline mode and skip local `.env`.
 
