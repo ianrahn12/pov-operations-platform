@@ -9,8 +9,6 @@ A pre-read for the Part 3 review, about ten minutes. It follows the presentation
 - **How I checked it:** required checks must pass before any merge. A separate reviewer agent found 11 issues in the sync upgrade before it merged, including one that would have left reports on stale data. After each merge, two read-only Droid agents assess the change.
 - **What's next:** three groups of Phase 2 work (access and data protection, reliability and recovery, monitoring and releases), each with a gate to pass before live rollout.
 
-GitHub links need read access to the private repository.
-
 ## Why I built it
 
 Following the integration of Moveworks into ServiceNow, our POV operations became fragmented across several systems:
