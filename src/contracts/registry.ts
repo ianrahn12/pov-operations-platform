@@ -100,6 +100,7 @@ export type RegistryIndex = {
 
 export type PovDetail = {
   row: RegistryRow;
+  healthReasons: { ruleId: RiskRule["id"]; reason: string }[] | null;
   access: "full" | "participation";
   scope: string | null;
   execution: Pick<

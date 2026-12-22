@@ -174,7 +174,7 @@ export function createDemoAccess(
         ...cookieOptions,
         maxAge: demoSessionLifetimeMs,
       });
-      response.redirect(303, initialized ? "/my-workspace" : "/");
+      response.redirect(303, initialized ? "/reporting" : "/");
     },
   );
 

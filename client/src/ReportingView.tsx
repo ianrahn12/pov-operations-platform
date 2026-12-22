@@ -16,6 +16,8 @@ import {
   reportFilterChoices,
 } from "./report-filter-options.ts";
 import "./reporting.css";
+import { currency, date, number, percent } from "./format.ts";
+import { StatusBadge } from "./StatusBadge.tsx";
 
 const basis: Record<ReportMetric["basis"], string> = {
   current: "Current snapshot · date range does not apply",
@@ -29,12 +31,6 @@ const groupLabels: Record<ReportGroup, string> = {
   month: "Month",
   pov: "POV",
 };
-const states = {
-  planned: "Planned",
-  active: "Active",
-  on_hold: "On Hold",
-  closed: "Closed",
-};
 const outcomes = {
   technical_win: "Technical Win",
   technical_loss: "Technical Loss",
@@ -47,23 +43,13 @@ const commercial = {
   pending: "Pending",
 };
 
-const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
-const percent = new Intl.NumberFormat("en-US", {
-  style: "percent",
-  maximumFractionDigits: 1,
-});
-const dollars = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-});
-
-function display(metric: ReportMetric): string {
+function display(metric: ReportMetric, compact = false): string {
   if (metric.value === null) return "N/A";
   switch (metric.unit) {
     case "percent":
       return percent.format(metric.value);
     case "cents":
-      return dollars.format(metric.value / 100);
+      return currency(metric.value, compact);
     case "days":
       return `${number.format(metric.value)} days`;
     case "minutes":
@@ -190,20 +176,50 @@ function FilterForm({ report }: { report: ReportResponse }) {
   );
 }
 
-function MetricCards({ metrics }: { metrics: ReportMetric[] }) {
+const headlineIds: readonly ReportMetricId[] = [
+  "active_value",
+  "active",
+  "at_risk",
+  "technical_rate",
+];
+
+function MetricCards({
+  metrics,
+  headline = false,
+  openCount,
+}: {
+  metrics: ReportMetric[];
+  headline?: boolean;
+  openCount?: number | null;
+}) {
   return (
-    <ul className="report-metrics">
+    <ul className={`report-metrics${headline ? " report-headlines" : ""}`}>
       {metrics.map((metric) => (
         <li key={metric.id}>
           <a
             href={reportHref(metric.id)}
-            aria-label={`Drill down: ${metric.label}, ${display(metric)}`}
+            aria-label={`Drill down: ${metric.label}, ${display(metric)}. ${basis[metric.basis]}`}
+            title={`${display(metric)} · ${basis[metric.basis]}`}
           >
             <span>{metric.label}</span>
-            <strong>{display(metric)}</strong>
-            {metric.numerator !== undefined && (
+            <strong>{display(metric, true)}</strong>
+            <small>
+              {metric.numerator !== undefined
+                ? `${number.format(metric.numerator)} of ${number.format(metric.cohortSize)} ${metric.id === "at_risk" ? "active POVs" : metric.id === "technical_rate" ? "decided POVs" : "records"}`
+                : metric.id === "active" && openCount != null
+                  ? `of ${number.format(openCount)} open POVs`
+                  : metric.id === "active_value"
+                    ? `${number.format(metric.cohortSize)} unique opportunities with known value`
+                    : `${number.format(metric.cohortSize)} records`}
+            </small>
+            {metric.unit === "cents" && metric.value !== null && (
+              <small>{display(metric)} exact</small>
+            )}
+            {headline && (
               <small>
-                {metric.numerator} of {metric.cohortSize}
+                {metric.basis === "current"
+                  ? "Current snapshot · all dates"
+                  : "By completion date"}
               </small>
             )}
           </a>
@@ -273,16 +289,19 @@ function Drilldown({
                       </a>
                     )}
                     <p>
-                      {reportTypeLabels[row.type]} · {states[row.lifecycle]} ·{" "}
+                      {reportTypeLabels[row.type]} ·{" "}
+                      <StatusBadge value={row.lifecycle} /> ·{" "}
                       {row.se ?? "Unassigned"} · {row.team ?? "Unmapped team"}
                     </p>
                     <small>
                       {row.environmentCount} linked environments ·{" "}
-                      {row.atRisk === null
-                        ? "Risk not assessed"
-                        : row.atRisk
-                          ? "At risk"
-                          : "Not at risk"}{" "}
+                      {row.atRisk === null ? (
+                        "Risk not assessed"
+                      ) : row.atRisk ? (
+                        <StatusBadge value="at_risk" />
+                      ) : (
+                        "Not at risk"
+                      )}{" "}
                       ·{" "}
                       {row.reconciliation
                         ? `Reconciliation: ${row.reconciliation}`
@@ -301,7 +320,7 @@ function Drilldown({
                   <li key={row.id}>
                     <strong>{row.name}</strong>
                     <p>
-                      {outcomes[row.outcome]} · {row.completedOn} ·{" "}
+                      {outcomes[row.outcome]} · {date(row.completedOn)} ·{" "}
                       {row.se ?? "No SE credit"} · {row.team ?? "Unmapped team"}
                     </p>
                     <small>
@@ -324,11 +343,11 @@ function Drilldown({
                       ·{" "}
                       {row.valueCents === null
                         ? "Value unavailable"
-                        : dollars.format(row.valueCents / 100)}
+                        : currency(row.valueCents)}
                     </p>
                     {row.firstWinOn && (
                       <p>
-                        First recorded Technical Win: {row.firstWinOn}
+                        First recorded Technical Win: {date(row.firstWinOn)}
                         {row.lagDays === null
                           ? ""
                           : ` · ${row.lagDays} calendar days to CRM close`}
@@ -337,7 +356,7 @@ function Drilldown({
                     {row.closedWonCents !== null && (
                       <p>
                         Recorded closed-won value:{" "}
-                        {dollars.format(row.closedWonCents / 100)}
+                        {currency(row.closedWonCents)}
                       </p>
                     )}
                     <small>
@@ -353,8 +372,8 @@ function Drilldown({
                   <li key={row.id}>
                     <strong>{row.pov?.name ?? "POV no longer in scope"}</strong>
                     <p>
-                      {row.workDate} · {number.format(row.minutes / 60)} hours ·{" "}
-                      {row.se ?? "Unknown SE"} ·{" "}
+                      {date(row.workDate)} · {number.format(row.minutes / 60)}{" "}
+                      hours · {row.se ?? "Unknown SE"} ·{" "}
                       {row.team ?? "Unmapped contributor team"}
                     </p>
                     <small>
@@ -396,7 +415,50 @@ function LoadedReport({ report }: { report: ReportResponse }) {
         </details>
         {applied > 0 && <a href={window.location.pathname}>Clear filters</a>}
       </div>
+      <section aria-labelledby="headline-heading" className="headline-section">
+        <h2 id="headline-heading">Executive overview</h2>
+        <MetricCards
+          headline
+          openCount={report.metrics.find(({ id }) => id === "open")?.value}
+          metrics={headlineIds.flatMap((id) =>
+            report.metrics.filter((metric) => metric.id === id),
+          )}
+        />
+      </section>
       {report.drilldown && <Drilldown drill={report.drilldown} />}
+      <section
+        aria-labelledby="attention-heading"
+        className="leadership-attention"
+      >
+        <div className="attention-heading">
+          <h2 id="attention-heading">Needs leadership attention</h2>
+          <a href={reportHref("at_risk")}>Review risk cohort</a>
+        </div>
+        <p className="report-note">
+          At-risk active POVs in this scope · current snapshot · up to five
+          shown.
+        </p>
+        {report.attention.length ? (
+          <ul className="attention-list">
+            {report.attention.map((row) => (
+              <li key={row.id}>
+                <div>
+                  <a href={`/povs/${encodeURIComponent(row.id)}`}>{row.name}</a>
+                  <p>{row.account}</p>
+                </div>
+                <div>
+                  <StatusBadge value="at_risk" />
+                  <p>
+                    {row.se ?? "Unassigned"} · {row.team ?? "Unmapped team"}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>No active POVs are currently flagged at risk.</p>
+        )}
+      </section>
       {(["current", "completion", "first_win", "work_date"] as const).map(
         (dateBasis, index) => (
           <section key={dateBasis} aria-labelledby={`metrics-${dateBasis}`}>
@@ -413,7 +475,9 @@ function LoadedReport({ report }: { report: ReportResponse }) {
             <p className="report-note">{basis[dateBasis]}.</p>
             <MetricCards
               metrics={report.metrics.filter(
-                (metric) => metric.basis === dateBasis,
+                (metric) =>
+                  metric.basis === dateBasis &&
+                  !headlineIds.includes(metric.id),
               )}
             />
           </section>

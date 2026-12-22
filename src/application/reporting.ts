@@ -503,6 +503,24 @@ export function createReporting(
         group,
         filters,
         choices,
+        attention: cohorts.current
+          .filter(
+            ({ pov, operations }) =>
+              pov.lifecycle === "active" && operations.atRisk === true,
+          )
+          .sort(
+            (a, b) =>
+              a.pov.name.localeCompare(b.pov.name) ||
+              a.pov.id.localeCompare(b.pov.id),
+          )
+          .slice(0, 5)
+          .map(({ pov, opportunity, seId, teamId }) => ({
+            id: pov.id,
+            name: pov.name,
+            account: opportunity.accountName,
+            se: seId ? (data.people.get(seId) ?? null) : null,
+            team: teamId ? (data.teams.get(teamId) ?? null) : null,
+          })),
         metrics: [...metrics.values()].map(({ metric }) => metric),
         breakdown: groupOptions.map(({ id, label }) => {
           const set = metricSet(id);

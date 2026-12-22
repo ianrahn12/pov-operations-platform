@@ -6,6 +6,7 @@ import type {
 import { EffortTable, lifecycle, povLink } from "./RegistryViews.tsx";
 import { personLabel } from "./people-labels.ts";
 import { api, useAction } from "./workspace-api.tsx";
+import { date as displayDate } from "./format.ts";
 
 type Props = { detail: PovDetail; update: (detail: PovDetail) => void };
 const blankCriterion: CriterionInput = {
@@ -264,21 +265,19 @@ export function Execution({ detail, update }: Props) {
       <dl>
         <div>
           <dt>Planned start</dt>
-          <dd>{execution.plannedStartOn ?? "Not set"}</dd>
+          <dd>{displayDate(execution.plannedStartOn)}</dd>
         </div>
         <div>
           <dt>Actual start</dt>
-          <dd>{execution.actualStartOn ?? "Not recorded"}</dd>
+          <dd>{displayDate(execution.actualStartOn, "Not recorded")}</dd>
         </div>
         <div>
           <dt>Target completion</dt>
-          <dd>{execution.targetCompletionOn ?? "Not set"}</dd>
+          <dd>{displayDate(execution.targetCompletionOn)}</dd>
         </div>
         <div>
           <dt>Last meaningful update</dt>
-          <dd>
-            {execution.meaningfulUpdatedAt?.slice(0, 10) ?? "Not recorded"}
-          </dd>
+          <dd>{displayDate(execution.meaningfulUpdatedAt, "Not recorded")}</dd>
         </div>
       </dl>
       <p>

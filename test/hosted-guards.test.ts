@@ -341,7 +341,7 @@ test("hosted sign-in HTML preserves the same-origin form submission without acce
 
   const signedIn = await submit(origin);
   assert.equal(signedIn.status, 303);
-  assert.equal(signedIn.headers.get("location"), "/my-workspace");
+  assert.equal(signedIn.headers.get("location"), "/reporting");
   assert.equal(signedIn.headers.get("referrer-policy"), "no-referrer");
   const shared = token(signedIn);
   assert.match(shared, /^__Host-pov_demo=/);
@@ -589,7 +589,7 @@ test("fresh sign-in starts Executive once while explicit views and direct-route 
   const shared = token(signedIn);
   const executive = persona(signedIn);
   assert.ok(shared && executive);
-  assert.equal(signedIn.headers.get("location"), "/my-workspace");
+  assert.equal(signedIn.headers.get("location"), "/reporting");
   const headers = { cookie: `${shared}; ${executive}` };
   const view = await (await request("/api/session", { headers })).json();
   assert.equal(view.persona.role, "executive");

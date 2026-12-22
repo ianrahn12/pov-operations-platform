@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Health, RiskRoute } from "../../src/contracts/pov.ts";
+import type { RiskRoute } from "../../src/contracts/pov.ts";
 import type {
   OperationsWorkspace,
   RegistryEffort,
@@ -10,27 +10,11 @@ import type {
 import { alertReasonLabel } from "./alert-labels.ts";
 import { api, Loaded, useAction, useApi } from "./workspace-api.tsx";
 import { filterWorkspaceRows } from "./workspace-filters.ts";
+import { StatusBadge, lifecycle, healthNames } from "./StatusBadge.tsx";
+import { date as displayDate, number } from "./format.ts";
+export { lifecycle } from "./StatusBadge.tsx";
 
 export const povLink = (id: string) => `/povs/${encodeURIComponent(id)}`;
-export const lifecycle = {
-  planned: "Planned",
-  active: "Active",
-  on_hold: "On Hold",
-  closed: "Closed",
-};
-const healthNames: Record<Health, string> = {
-  at_risk: "At risk",
-  needs_attention: "Needs attention",
-  on_track: "On track",
-  not_assessed: "Not assessed",
-};
-export function HealthBadge({ value }: { value: Health }) {
-  return (
-    <span className="registry-health" data-health={value}>
-      {healthNames[value]}
-    </span>
-  );
-}
 
 export function RegistryTable({ rows }: { rows: RegistryRow[] }) {
   if (!rows.length) return <p>No POVs match this view.</p>;
@@ -67,16 +51,16 @@ export function RegistryTable({ rows }: { rows: RegistryRow[] }) {
                 <small>{row.productNames.join(", ")}</small>
               </td>
               <td>
-                {lifecycle[row.lifecycle]}
+                <StatusBadge value={row.lifecycle} />
                 <br />
-                <HealthBadge value={row.health} />
+                <StatusBadge value={row.health} />
               </td>
               <td>
                 {row.primeSeName ?? "Unassigned"}
                 <br />
                 <small>{row.teamName ?? "Unassigned"}</small>
               </td>
-              <td>{row.targetCompletionOn ?? "Not set"}</td>
+              <td>{displayDate(row.targetCompletionOn)}</td>
               <td>{row.reconciliation ?? "Not available"}</td>
             </tr>
           ))}
@@ -181,7 +165,8 @@ export function FilteredRegistry({
         <a href={window.location.pathname}>Clear filters</a>
       </div>
       <p role="status" className="muted">
-        {visible.length} of {rows.length} POVs in your scope
+        {number.format(visible.length)} of {number.format(rows.length)} POVs in
+        your scope
       </p>
       {rows.length ? (
         <RegistryTable rows={visible} />
@@ -227,7 +212,7 @@ export function EffortTable({ rows }: { rows: EffortRow[] }) {
                 {visible.map((entry) => (
                   <tr key={entry.id}>
                     <td>
-                      {entry.workDate}
+                      {displayDate(entry.workDate)}
                       {entry.povName && (
                         <>
                           <br />
@@ -241,7 +226,7 @@ export function EffortTable({ rows }: { rows: EffortRow[] }) {
                     </td>
                     <td>{entry.seName}</td>
                     <td>{entry.teamName ?? "Unmapped"}</td>
-                    <td>{entry.minutes}</td>
+                    <td>{number.format(entry.minutes)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -420,7 +405,7 @@ export function WorkspaceActivity({
   );
 }
 
-const ruleNames: Record<string, string> = {
+export const ruleNames: Record<string, string> = {
   overdue: "Overdue target",
   manual_risk: "Manual escalation",
   missing_criteria: "Missing success criteria",

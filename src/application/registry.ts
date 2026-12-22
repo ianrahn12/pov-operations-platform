@@ -306,6 +306,7 @@ export function createRegistry(
     notifications,
     detail(actor: Actor, id: string): PovDetail {
       const { pov, accessSubject, access } = findVisible(actor, id);
+      const at = now();
       const closure = access === "full" ? store.closure(id) : undefined;
       let closureView: PovDetail["closure"] = null;
       if (closure) {
@@ -354,6 +355,26 @@ export function createRegistry(
         ae,
       } = pov;
       const full = access === "full";
+      const healthInput = full ? store.healthInputs(id) : undefined;
+      const healthReasons = healthInput
+        ? evaluatePovHealth(
+            healthInput,
+            at.slice(0, 10),
+            store.riskRules(),
+          ).execution.map(({ rule, reason }) => ({ ruleId: rule.id, reason }))
+        : [];
+      // A stored escalation still affects health when its notification rule is disabled.
+      if (
+        full &&
+        pov.lifecycle !== "closed" &&
+        pov.manualRiskReason &&
+        !healthReasons.some(({ ruleId }) => ruleId === "manual_risk")
+      ) {
+        healthReasons.unshift({
+          ruleId: "manual_risk",
+          reason: pov.manualRiskReason,
+        });
+      }
       const canStaff = canChangeStaffing(actor, accessSubject, teamId ?? "");
       const staffingTeams = canStaff
         ? store
@@ -367,7 +388,8 @@ export function createRegistry(
             }))
         : [];
       return {
-        row: rowView(pov, store, now(), access),
+        row: rowView(pov, store, at, access),
+        healthReasons: full ? healthReasons : null,
         access,
         scope: pov.scope,
         execution: {

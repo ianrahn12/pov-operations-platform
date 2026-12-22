@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import type { ClosureOutcome } from "../../src/contracts/pov.ts";
 import type {
   OperationsWorkspace,
@@ -20,14 +20,17 @@ import {
 } from "./Sources.tsx";
 import {
   FilteredRegistry,
-  HealthBadge,
-  lifecycle,
   NotificationsPage,
   OperationsPage,
   povLink,
   RiskRuleSettings,
+  ruleNames,
   WorkspaceActivity,
 } from "./RegistryViews.tsx";
+import { StatusBadge } from "./StatusBadge.tsx";
+import { currency, date } from "./format.ts";
+import { alertReasonLabel } from "./alert-labels.ts";
+import { entryDestination, roleLandingPath } from "./role-landing.ts";
 
 const outcomes: Record<ClosureOutcome, string> = {
   technical_win: "Technical Win",
@@ -245,26 +248,63 @@ function DetailPage({ id }: { id: string }) {
     <Loaded state={state}>
       {(detail) => (
         <>
-          <p className="eyebrow">
-            {detail.row.accountName} / {detail.row.opportunityName}
-          </p>
-          <h1>{detail.row.name}</h1>
-          <p className="intro">
-            {lifecycle[detail.row.lifecycle]} ·{" "}
-            {detail.row.type === "traditional" ? "Traditional" : "Lab-based"} ·{" "}
-            <HealthBadge value={detail.row.health} />
-          </p>
-          <section aria-labelledby="overview-heading">
-            <h2 id="overview-heading">POV details</h2>
-            <dl>
+          <header className="pov-summary">
+            <p className="eyebrow">{detail.row.accountName}</p>
+            <h1>{detail.row.name}</h1>
+            <p className="pov-subtitle">
+              {detail.row.opportunityName} ·{" "}
+              {detail.row.type === "traditional" ? "Traditional" : "Lab-based"}{" "}
+              evaluation
+            </p>
+            <div className="status-group">
+              <StatusBadge value={detail.row.lifecycle} />
+              <StatusBadge value={detail.row.health} />
+            </div>
+            {detail.healthReasons && detail.healthReasons.length > 0 && (
+              <div className="pov-risk-summary" data-health={detail.row.health}>
+                <h2>Execution risk and attention</h2>
+                <ul>
+                  {detail.healthReasons.map(({ ruleId, reason }) => (
+                    <li key={ruleId}>
+                      <strong>
+                        {ruleNames[ruleId] ?? "Execution signal"}:
+                      </strong>{" "}
+                      {alertReasonLabel(reason)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <dl className="pov-facts">
               <div>
-                <dt>Primary SE</dt>
+                <dt>Accountable SE</dt>
                 <dd>{detail.row.primeSeName ?? "Unassigned"}</dd>
               </div>
               <div>
                 <dt>Responsible team</dt>
                 <dd>{detail.row.teamName ?? "Unassigned"}</dd>
               </div>
+              {detail.commercial && (
+                <>
+                  <div>
+                    <dt>Opportunity value</dt>
+                    <dd>{currency(detail.commercial.valueCents)}</dd>
+                  </div>
+                  <div>
+                    <dt>CRM stage</dt>
+                    <dd>{detail.commercial.stage ?? "Unknown"}</dd>
+                  </div>
+                </>
+              )}
+              <div>
+                <dt>Target date</dt>
+                <dd>{date(detail.row.targetCompletionOn)}</dd>
+              </div>
+            </dl>
+          </header>
+          <section aria-labelledby="overview-heading">
+            <h2 id="overview-heading">POV details</h2>
+            <dl>
               <div>
                 <dt>Products</dt>
                 <dd>{detail.products.map(({ name }) => name).join(", ")}</dd>
@@ -278,21 +318,6 @@ function DetailPage({ id }: { id: string }) {
               {detail.commercial && (
                 <>
                   <div>
-                    <dt>CRM stage</dt>
-                    <dd>{detail.commercial.stage ?? "Unknown"}</dd>
-                  </div>
-                  <div>
-                    <dt>CRM opportunity value</dt>
-                    <dd>
-                      {detail.commercial.valueCents === null
-                        ? "Unknown"
-                        : new Intl.NumberFormat("en-US", {
-                            style: "currency",
-                            currency: "USD",
-                          }).format(detail.commercial.valueCents / 100)}
-                    </dd>
-                  </div>
-                  <div>
                     <dt>AE</dt>
                     <dd>{detail.commercial.ae ?? "Unknown"}</dd>
                   </div>
@@ -302,8 +327,8 @@ function DetailPage({ id }: { id: string }) {
                       {detail.commercial.outcome ?? "Unknown"} /{" "}
                       {detail.commercial.outcome === "pending" &&
                       detail.commercial.forecastCloseOn
-                        ? `${detail.commercial.forecastCloseOn} (forecast)`
-                        : (detail.commercial.closedOn ?? "Unknown")}
+                        ? `${date(detail.commercial.forecastCloseOn)} (forecast)`
+                        : date(detail.commercial.closedOn, "Unknown")}
                     </dd>
                   </div>
                 </>
@@ -318,7 +343,7 @@ function DetailPage({ id }: { id: string }) {
               <h2 id="closure-heading">Recorded closure</h2>
               <p>
                 <strong>{outcomes[detail.closure.snapshot.outcome]}</strong> ·{" "}
-                {detail.closure.snapshot.completedOn}
+                {date(detail.closure.snapshot.completedOn)}
               </p>
               <p>{detail.closure.snapshot.rationale}</p>
               <dl>
@@ -459,6 +484,11 @@ export function WorkspaceApp() {
   const persona = session.value?.persona;
   const path = window.location.pathname.replace(/\/$/, "");
   const route = path.toLowerCase();
+  const search = window.location.search;
+  useEffect(() => {
+    const destination = persona && entryDestination(path, search, persona.role);
+    if (destination) window.location.replace(destination);
+  }, [path, search, persona]);
   function page() {
     if (route === "/integrations" || route === "/settings") {
       if (!session.value?.capabilities.administration)
@@ -495,11 +525,18 @@ export function WorkspaceApp() {
               onSubmit={(event) => {
                 event.preventDefault();
                 action.submit(async () => {
-                  await api<PersonaSession>("/session", undefined, {
-                    method: "POST",
-                    body: { personaId: selection || persona?.id },
-                  });
-                  window.location.assign("/my-workspace");
+                  const selected = await api<PersonaSession>(
+                    "/session",
+                    undefined,
+                    {
+                      method: "POST",
+                      body: { personaId: selection || persona?.id },
+                    },
+                  );
+                  if (selected.persona)
+                    window.location.assign(
+                      roleLandingPath(selected.persona.role),
+                    );
                   return undefined;
                 });
               }}
@@ -530,17 +567,12 @@ export function WorkspaceApp() {
         </Loaded>
       </header>
       <nav aria-label="Workspace navigation">
-        {access.value?.sharedSignIn && (
-          <form method="post" action="/sign-out">
-            <button type="submit">Sign out</button>
-          </form>
-        )}
         {persona && (
           <>
             <a
               href="/my-workspace"
               aria-current={
-                route === "/my-workspace" || route === "/povs" || route === ""
+                route === "/my-workspace" || route === "/povs"
                   ? "page"
                   : undefined
               }
@@ -571,16 +603,37 @@ export function WorkspaceApp() {
         )}
         {session.value?.capabilities.administration && (
           <>
-            <a href="/integrations">Integrations</a>
-            <a href="/settings">Settings</a>
+            <a
+              href="/integrations"
+              aria-current={route === "/integrations" ? "page" : undefined}
+            >
+              Integrations
+            </a>
+            <a
+              href="/settings"
+              aria-current={route === "/settings" ? "page" : undefined}
+            >
+              Settings
+            </a>
           </>
         )}
         <a href="/status">Service status</a>
+        {access.value?.sharedSignIn && (
+          <form method="post" action="/sign-out" className="sign-out-form">
+            <button type="submit" className="secondary-action">
+              Sign out
+            </button>
+          </form>
+        )}
       </nav>
       <Loaded state={session}>
         {({ persona }) =>
           persona ? (
-            page()
+            entryDestination(path, search, persona.role) ? (
+              <p role="status">Opening your workspace…</p>
+            ) : (
+              page()
+            )
           ) : (
             <section>
               <h1>Choose a view</h1>
