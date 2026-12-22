@@ -406,6 +406,56 @@ test("sign-in presentation loads anonymously without relaxing the hosted boundar
   }
 });
 
+test("hosted sign-in allows cross-site top-level visits but denies cross-site fetches and posts", async (t) => {
+  const { request, login, token } = await protectedApp(t);
+  const navigationHeaders = {
+    "sec-fetch-site": "cross-site",
+    "sec-fetch-mode": "navigate",
+  };
+  const page = await request("/sign-in", { headers: navigationHeaders });
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("content-type") ?? "", /^text\/html\b/);
+  assert.match(await page.text(), /<form method="post" action="\/sign-in">/);
+
+  const head = await request("/sign-in", {
+    method: "HEAD",
+    headers: navigationHeaders,
+  });
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), "");
+
+  const signedIn = await login();
+  assert.equal(signedIn.status, 303);
+  const shared = token(signedIn);
+  assert.match(shared, /^__Host-pov_demo=/);
+  assert.equal(
+    (await request("/api/access", { headers: { cookie: shared } })).status,
+    200,
+  );
+
+  const fetched = await request("/api/access", {
+    headers: {
+      "sec-fetch-site": "cross-site",
+      "sec-fetch-mode": "cors",
+    },
+  });
+  assert.equal(fetched.status, 403);
+  assert.deepEqual(await fetched.json(), { error: "demo_request_denied" });
+
+  const posted = await request("/sign-in", {
+    method: "POST",
+    headers: {
+      origin,
+      "sec-fetch-site": "cross-site",
+      "sec-fetch-mode": "navigate",
+      "content-type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({ password }),
+  });
+  assert.equal(posted.status, 403);
+  assert.deepEqual(await posted.json(), { error: "demo_request_denied" });
+});
+
 test("hosted shared sign-in protects HTML, assets, all JSON and persona selection with exact host/proto/origin", async (t) => {
   const app = await protectedApp(t);
   const { request, login, token, persona, select } = app;
