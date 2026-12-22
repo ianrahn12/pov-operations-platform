@@ -72,11 +72,15 @@ export function createDemoAccess(
   function requestAllowed(request: Request) {
     // Hosted mode is served only behind Railway's TLS-terminating edge, which sets one
     // X-Forwarded-Proto value; a comma list means an untrusted client-supplied chain.
+    const site = request.get("sec-fetch-site");
+    const crossSiteNavigation =
+      site === "cross-site" &&
+      request.get("sec-fetch-mode") === "navigate" &&
+      (request.method === "GET" || request.method === "HEAD");
     return (
       request.get("host")?.toLowerCase() === origin.host.toLowerCase() &&
       request.get("x-forwarded-proto") === "https" &&
-      (!request.get("sec-fetch-site") ||
-        request.get("sec-fetch-site") !== "cross-site")
+      (site !== "cross-site" || crossSiteNavigation)
     );
   }
 
