@@ -54,7 +54,7 @@ The server enforces the rules that matter most:
 
 Where the data comes from:
 
-- **Real, read-only:** Hybrid mode reads the live Purple CRM API (accounts, opportunities and commercial facts) and Purple Pages API (POV plans and success criteria), using approved synthetic datasets. An administrator starts each pull. If a refresh fails, the app keeps the last accepted data and shows a stale or error status. Edits stay in the app and are never written back to PurpleSuite.
+- **Real:** Hybrid mode only reads from the live Purple CRM API (accounts, opportunities and commercial facts) and Purple Pages API (POV plans and success criteria), using approved synthetic datasets. An administrator starts each pull. If a refresh fails, the app keeps the last accepted data and shows a stale or error status. Edits stay in the app and are never written back to PurpleSuite.
 - **Simulated:** Eval Instances and Labs are simulated feeds, not real ServiceNow or Moveworks provisioning. The people are fictional. The access code and **View as** are a demo sign-in, not single sign-on.
 - **Tests:** fixed test data and no live calls.
 
@@ -65,7 +65,7 @@ A change ships in four steps:
 3. **Merge:** only when the required checks pass. The rule applies to admins too.
 4. **Ship:** Railway deploys each merge to the live app, and Droid assesses each release.
 
-The required check, "Node 22 checks", is the [CI workflow](https://github.com/ianrahn12/pov-operations-platform/blob/main/.github/workflows/ci.yml): type check, tests, build, lint and formatting. It must pass on code that's up to date with main. The [agent rules](https://github.com/ianrahn12/pov-operations-platform/blob/main/AGENTS.md) keep permissions on the server and PurpleSuite read-only.
+The required check, "Node 22 checks", is the [CI workflow](https://github.com/ianrahn12/pov-operations-platform/blob/main/.github/workflows/ci.yml): type check, tests, build, lint and formatting. It must pass on code that's up to date with main. The [agent rules](https://github.com/ianrahn12/pov-operations-platform/blob/main/AGENTS.md) keep permissions on the server and forbid writes to PurpleSuite.
 
 ## How I used Droid across the SDLC
 
@@ -97,7 +97,7 @@ Every change went through a pull request. Most of the code came from the first t
 | Repo setup | [#1](https://github.com/ianrahn12/pov-operations-platform/pull/1), [#2](https://github.com/ianrahn12/pov-operations-platform/pull/2), [#3](https://github.com/ianrahn12/pov-operations-platform/pull/3) | Agent Readiness checks, the first readiness evidence, and data-source notes for agents |
 | Foundation | [#4](https://github.com/ianrahn12/pov-operations-platform/pull/4) | Data contracts, SQLite storage, and the role and scope rules |
 | First working version | [#5](https://github.com/ianrahn12/pov-operations-platform/pull/5) | Offline demo data, the POV registry and POV page, staffing, the first Eval sync and closure |
-| Integrated MVP | [#6](https://github.com/ianrahn12/pov-operations-platform/pull/6) | The Workstream's lanes merged into one app: reporting, workspaces, read-only PurpleSuite sources, hosted sign-in and Business Logic Assurance |
+| Integrated MVP | [#6](https://github.com/ianrahn12/pov-operations-platform/pull/6) | The Workstream's lanes merged into one app: reporting, workspaces, PurpleSuite sources, hosted sign-in and Business Logic Assurance |
 | Live-testing fixes | [#7](https://github.com/ianrahn12/pov-operations-platform/pull/7), [#8](https://github.com/ianrahn12/pov-operations-platform/pull/8) | Hosted sign-in and sign-out |
 | Roles and staffing | [#9](https://github.com/ianrahn12/pov-operations-platform/pull/9), [#10](https://github.com/ianrahn12/pov-operations-platform/pull/10) | Plain-language role views and approved Hybrid staffing mappings |
 | Droid in CI | [#11](https://github.com/ianrahn12/pov-operations-platform/pull/11), [#19](https://github.com/ianrahn12/pov-operations-platform/pull/19), [#20](https://github.com/ianrahn12/pov-operations-platform/pull/20) | Release Impact added; each report checked, then posted on the merged PR; results recorded |
