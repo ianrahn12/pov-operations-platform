@@ -202,6 +202,108 @@ test("24 POV cohort uses accepted sources, exact CRM names and 12/12 staffing th
   );
   assert.equal(fetch.mock.callCount(), 0);
 });
+test("cohort closures use staggered calendars and complete Technical Win evidence", async (t) => {
+  const { db, mappings } = await baseline();
+  t.after(() => db.close());
+  populatePlanBackedWorkspace(db, admin, mappings, {
+    sourceMode: "hybrid",
+    consent: true,
+    now,
+  });
+  const closures = db
+    .prepare(
+      `SELECT c.outcome, c.completed_on AS completedOn, c.actual_start_on AS actualStartOn,
+         c.win_on AS winOn, c.rationale, c.criteria_results_json AS criteria,
+         c.acknowledgment_status AS acknowledgment, c.acknowledgment_evidence AS acknowledgmentEvidence,
+         c.supporting_notes AS supportingNotes, c.objections, c.commercial_next_steps AS commercialNextSteps,
+         a.name AS account
+       FROM pov_closures c JOIN povs p ON p.id = c.pov_id
+       JOIN opportunities o ON o.id = p.opportunity_id JOIN accounts a ON a.id = o.account_id
+       ORDER BY c.completed_on`,
+    )
+    .all() as Record<string, string | null>[];
+  assert.deepEqual(
+    closures.map((c) => [c.completedOn, c.outcome]),
+    [
+      ["2026-10-15", "cancelled"],
+      ["2026-10-28", "technical_loss"],
+      ["2026-11-12", "technical_win"],
+      ["2026-11-17", "technical_loss"],
+      ["2026-11-20", "inconclusive"],
+      ["2026-11-25", "cancelled"],
+      ["2026-12-02", "technical_win"],
+      ["2026-12-04", "inconclusive"],
+      ["2026-12-09", "technical_loss"],
+      ["2026-12-15", "technical_win"],
+      ["2026-12-17", "inconclusive"],
+    ],
+  );
+  for (const closure of closures)
+    assert.ok(String(closure.actualStartOn) < String(closure.completedOn));
+  const wins = closures.filter((c) => c.outcome === "technical_win");
+  assert.deepEqual(
+    wins.map((w) => [w.actualStartOn, w.winOn, w.acknowledgment]),
+    [
+      ["2026-10-14", "2026-11-12", "received"],
+      ["2026-10-27", "2026-12-02", "received"],
+      ["2026-11-11", "2026-12-15", "pending"],
+    ],
+  );
+  const [first, second, third] = wins;
+  assert.match(String(first.acknowledgmentEvidence), /Nov 13, 2026/);
+  assert.match(String(first.supportingNotes), /ran for 29 days/);
+  assert.match(String(second.acknowledgmentEvidence), /Dec 4, 2026/);
+  assert.match(
+    String(second.supportingNotes),
+    /ran for 36 days\. A change freeze moved the final test run 2 days past the target date/,
+  );
+  assert.match(String(third.acknowledgmentEvidence), /Dec 15, 2026/);
+  assert.match(String(third.supportingNotes), /ran for 34 days/);
+  for (const win of [first, second])
+    assert.ok(String(win.acknowledgmentEvidence).includes(String(win.account)));
+  for (const win of wins) {
+    for (const field of [
+      "rationale",
+      "acknowledgmentEvidence",
+      "supportingNotes",
+      "objections",
+      "commercialNextSteps",
+    ])
+      assert.ok(String(win[field] ?? "").length > 40, field);
+    const criteria = JSON.parse(String(win.criteria)) as {
+      result: string | null;
+      evidence: string | null;
+    }[];
+    assert.ok(criteria.length > 0);
+    for (const criterion of criteria) {
+      assert.equal(criterion.result, "Met");
+      assert.match(
+        String(criterion.evidence),
+        /^Confirmed at the .+ readout\.$/,
+      );
+    }
+  }
+  for (const other of closures.filter((c) => c.outcome !== "technical_win"))
+    assert.equal(other.acknowledgment, null);
+  const overdue = db
+    .prepare(
+      `SELECT DISTINCT p.id, p.target_completion_on AS targetOn, c.completed_on AS completedOn
+       FROM notifications n JOIN povs p ON p.id = n.subject_id JOIN pov_closures c ON c.pov_id = p.id
+       WHERE n.subject_kind = 'pov' AND n.rule_id = 'overdue'`,
+    )
+    .all() as { targetOn: string; completedOn: string }[];
+  assert.equal(overdue.length, 9);
+  for (const { targetOn, completedOn } of overdue)
+    assert.ok(targetOn < completedOn);
+  const effort = db
+    .prepare(
+      "SELECT e.work_date AS workDate, c.completed_on AS completedOn FROM pov_effort e LEFT JOIN pov_closures c ON c.pov_id = e.pov_id",
+    )
+    .all() as { workDate: string; completedOn: string | null }[];
+  assert.equal(effort.length, 36);
+  for (const entry of effort)
+    assert.equal(entry.workDate, entry.completedOn ?? now.slice(0, 10));
+});
 test("canonical environments replay and reset without new POVs or authoritative source changes", async (t) => {
   const network = t.mock.method(globalThis, "fetch", () => {
     throw new Error("network_forbidden");

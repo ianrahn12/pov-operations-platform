@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Actor } from "../authorization/policy.ts";
+import type { TechnicalWinEvidence } from "../contracts/pov.ts";
 import { registryStore } from "../db/registry-store.ts";
 import { sourceStore } from "../db/source-store.ts";
 import { writeTransaction } from "../db/transactions.ts";
@@ -38,6 +39,94 @@ const shift = (on: string, days: number) => {
   const date = new Date(`${on}T00:00:00.000Z`);
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
+};
+const elapsedDays = (from: string, to: string) =>
+  (Date.parse(`${to}T00:00:00.000Z`) - Date.parse(`${from}T00:00:00.000Z`)) /
+  86_400_000;
+const readableDates = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const readableDate = (on: string) =>
+  readableDates.format(new Date(`${on}T00:00:00.000Z`));
+const opportunityUseCase = (opportunityName: string) => {
+  const useCase = opportunityName.split("|").pop()?.trim() || opportunityName;
+  return /^[A-Z][a-z]/.test(useCase)
+    ? useCase[0].toLowerCase() + useCase.slice(1)
+    : useCase;
+};
+
+// Day offsets from the cohort date: planned start, actual start, target and
+// completion. Reset replays the stored cohort date, so it reproduces this calendar.
+const closedTimeline: Readonly<
+  Record<number, readonly [number, number, number, number]>
+> = {
+  4: [-69, -67, -39, -38],
+  5: [-90, -89, -55, -53],
+  6: [-62, -61, -34, -30],
+  7: [-83, -82, -48, -66],
+  12: [-55, -54, -20, -18],
+  13: [-62, -60, -34, -33],
+  14: [-41, -40, -17, -16],
+  15: [-48, -47, -13, -25],
+  20: [-41, -39, -6, -5],
+  21: [-34, -33, -12, -11],
+  22: [-27, -26, -4, -3],
+};
+
+type WinContext = {
+  account: string;
+  useCase: string;
+  actualStartOn: string;
+  targetCompletionOn: string;
+  completedOn: string;
+};
+type WinStory = {
+  rationale: string;
+  evidence: Omit<TechnicalWinEvidence, "criteriaResults">;
+};
+const winStories: Readonly<Record<number, (win: WinContext) => WinStory>> = {
+  4: (win) => ({
+    rationale:
+      "Every success criterion was met at the final readout, and the customer champion confirmed the results in writing.",
+    evidence: {
+      acknowledgmentStatus: "received",
+      acknowledgmentEvidence: `Readout follow-up email from the ${win.account} IT service management director on ${readableDate(shift(win.completedOn, 1))}, confirming that the evaluation met every success criterion.`,
+      supportingNotes: `The ${win.useCase} evaluation ran for ${elapsedDays(win.actualStartOn, win.completedOn)} days with the IT service desk team. The champion and IT leadership reviewed the measured results at the ${readableDate(win.completedOn)} readout.`,
+      objections:
+        "Information security wants to review the data-retention summary before rollout beyond the pilot group.",
+      commercialNextSteps:
+        "The account team will send the rollout proposal and pricing within two weeks of the readout.",
+    },
+  }),
+  12: (win) => ({
+    rationale:
+      "The evaluation met every success criterion, and IT leadership signed the readout summary.",
+    evidence: {
+      acknowledgmentStatus: "received",
+      acknowledgmentEvidence: `Signed readout summary from the ${win.account} head of IT support, returned on ${readableDate(shift(win.completedOn, 2))}.`,
+      supportingNotes: `The ${win.useCase} evaluation ran for ${elapsedDays(win.actualStartOn, win.completedOn)} days. A change freeze moved the final test run ${elapsedDays(win.targetCompletionOn, win.completedOn)} days past the target date, and the champion reviewed the results at the ${readableDate(win.completedOn)} readout.`,
+      objections:
+        "The change advisory board must approve the production integration before go-live.",
+      commercialNextSteps:
+        "A mutual close plan is agreed. The account executive will send the order form for a first-quarter start.",
+    },
+  }),
+  20: (win) => ({
+    rationale:
+      "Every success criterion was met at the final readout. Written sign-off from the champion is still pending.",
+    evidence: {
+      acknowledgmentStatus: "pending",
+      acknowledgmentEvidence: `The champion confirmed the results verbally at the ${readableDate(win.completedOn)} readout. Written sign-off was requested and is expected after the next IT steering meeting.`,
+      supportingNotes: `The ${win.useCase} evaluation ran for ${elapsedDays(win.actualStartOn, win.completedOn)} days with the service desk team. The measured results were shared with the champion and the service desk manager after the readout.`,
+      objections:
+        "The service desk manager wants after-hours escalation coverage confirmed before go-live.",
+      commercialNextSteps:
+        "The account team will send the pricing proposal once written sign-off arrives.",
+    },
+  }),
 };
 
 export function populatePlanBackedWorkspace(
@@ -194,39 +283,64 @@ export function populatePlanBackedWorkspace(
       if (contributorId)
         registry.contributor(admin, nextId, contributorId, "collaborator");
       const phase = index % 8;
+      const timeline =
+        phase >= 4 && index !== 23 ? closedTimeline[index] : undefined;
+      const closure = timeline && {
+        plannedStartOn: shift(on, timeline[0]),
+        actualStartOn: shift(on, timeline[1]),
+        targetCompletionOn: shift(on, timeline[2]),
+        completedOn: shift(on, timeline[3]),
+      };
+      const win =
+        closure && phase === 4
+          ? winStories[index]?.({
+              ...closure,
+              account: row.accountName,
+              useCase: opportunityUseCase(row.opportunityName),
+            })
+          : undefined;
       const detail = registry.detail(actor, nextId);
       registry.editExecution(actor, nextId, {
         name,
+        // Cancelled POVs (phase 7 here) pause before they are cancelled, so the
+        // setup never leaves them active past a target they had not reached.
         lifecycle:
           index === 23 || phase === 0
             ? "planned"
-            : phase === 2
+            : phase === 2 || phase === 7
               ? "on_hold"
               : "active",
-        plannedStartOn: shift(on, -10),
-        actualStartOn: index === 23 || phase === 0 ? null : shift(on, -7),
-        targetCompletionOn: shift(on, phase === 1 ? -1 : 7),
+        plannedStartOn: closure?.plannedStartOn ?? shift(on, -10),
+        actualStartOn:
+          closure?.actualStartOn ??
+          (index === 23 || phase === 0 ? null : shift(on, -7)),
+        targetCompletionOn:
+          closure?.targetCompletionOn ?? shift(on, phase === 1 ? -1 : 7),
         scope: detail.scope,
         nextSteps: "Review measured results with the evaluation champion.",
         risks:
           phase === 1 ? "Schedule risk requires a revised review date." : null,
         criteria: detail.criteria.map(
-          ({ text, target, mandatory, result, evidence }) => ({
-            text,
-            target,
-            mandatory,
-            result,
-            evidence,
-          }),
+          ({ text, target, mandatory, result, evidence }) =>
+            win && closure
+              ? {
+                  text,
+                  target,
+                  mandatory,
+                  result: "Met",
+                  evidence: `Confirmed at the ${readableDate(closure.completedOn)} readout.`,
+                }
+              : { text, target, mandatory, result, evidence },
         ),
         productIds: ["moveworks"],
       });
-      registry.effort(actor, nextId, { workDate: on, minutes: 60 });
+      const workDate = closure?.completedOn ?? on;
+      registry.effort(actor, nextId, { workDate, minutes: 60 });
       if (contributorId)
         registry.effort(
           { id: contributorId, role: "se", managedTeamIds: [] },
           nextId,
-          { workDate: on, minutes: 30 },
+          { workDate, minutes: 30 },
         );
       if (phase === 1)
         registry.risk(
@@ -253,7 +367,7 @@ export function populatePlanBackedWorkspace(
       ]);
       if (accepted.conflicting || accepted.unmatched)
         throw new WorkspaceError(409, "cohort_environment_link_failed");
-      if (phase >= 4 && index !== 23) {
+      if (closure) {
         const outcome =
           phase === 4
             ? "technical_win"
@@ -264,20 +378,11 @@ export function populatePlanBackedWorkspace(
                 : "cancelled";
         registry.close(actor, nextId, {
           outcome,
-          completedOn: on,
-          rationale: "Evaluation review recorded with the current results.",
-          evidence:
-            outcome === "technical_win"
-              ? {
-                  acknowledgmentStatus: "pending",
-                  acknowledgmentEvidence: null,
-                  supportingNotes:
-                    "Champion review pending; source criteria retained in the snapshot.",
-                  objections: "No additional objections recorded.",
-                  commercialNextSteps:
-                    "Confirm next commercial review with the account team.",
-                }
-              : null,
+          completedOn: closure.completedOn,
+          rationale:
+            win?.rationale ??
+            "Evaluation review recorded with the current results.",
+          evidence: win?.evidence ?? null,
         });
       }
       assignments.push({
