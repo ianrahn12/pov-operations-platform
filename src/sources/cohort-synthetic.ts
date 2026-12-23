@@ -15,12 +15,13 @@ export type CohortEnvironmentTarget = {
   id: string;
   opportunityId: string;
   type: "traditional" | "labs";
+  requestedOn: string;
+  provisionedOn: string;
 };
 
 export function cohortSyntheticSources(
   records: readonly SourceRecord[],
   targets: readonly CohortEnvironmentTarget[],
-  on: string,
 ) {
   const accounts = new Map(
     records
@@ -61,7 +62,7 @@ export function cohortSyntheticSources(
         relationship,
         canonicalPovId: target.id,
         status: "provisioned",
-        requestedOn: on,
+        requestedOn: target.requestedOn,
         applicablePlatforms: ["servicenow", "moveworks"],
         evidenceOfNewEngagement: false,
       });
@@ -78,7 +79,7 @@ export function cohortSyntheticSources(
           canonicalPovId: target.id,
           platform,
           status: "provisioned",
-          provisionedOn: on,
+          provisionedOn: target.provisionedOn,
         });
     } else
       grants.push({
@@ -89,7 +90,7 @@ export function cohortSyntheticSources(
         canonicalPovId: target.id,
         sandboxReference: `cohort-lab-instance:${target.id}`,
         status: "granted",
-        grantedOn: on,
+        grantedOn: target.provisionedOn,
         evidenceOfNewEngagement: false,
       });
   }

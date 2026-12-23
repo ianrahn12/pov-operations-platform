@@ -52,6 +52,7 @@ import {
 import { stagedSyntheticSources } from "../sources/staged-synthetic.ts";
 import { cohortSyntheticSources } from "../sources/cohort-synthetic.ts";
 import {
+  planBackedEnvironmentDates,
   planBackedScenario,
   planBackedMetadataKey,
   populatePlanBackedWorkspace,
@@ -192,19 +193,22 @@ export function createWorkspaceSources(
     if (scenario) {
       const targets = database
         .prepare(
-          "SELECT id, opportunity_id AS opportunityId, type FROM povs WHERE id LIKE 'plan-backed-v1:%' ORDER BY id",
+          "SELECT id, opportunity_id AS opportunityId, type, created_at AS registeredAt FROM povs WHERE id LIKE 'plan-backed-v1:%' ORDER BY id",
         )
         .all() as {
         id: string;
         opportunityId: string;
         type: "traditional" | "labs";
+        registeredAt: string;
       }[];
       if (targets.length !== 24)
         throw new Error("plan_backed_cohort_incomplete");
       return cohortSyntheticSources(
         store.all("purple_crm"),
-        targets,
-        scenario.generatedAt.slice(0, 10),
+        targets.map(({ registeredAt, ...target }) => ({
+          ...target,
+          ...planBackedEnvironmentDates(registeredAt, scenario.generatedAt),
+        })),
       );
     }
     return stagedSyntheticSources(store.all("purple_crm"), revision, anchor);
